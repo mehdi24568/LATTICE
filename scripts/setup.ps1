@@ -24,6 +24,16 @@ function Find-Python {
   }
 }
 
+# Large downloads sometimes stall. Each new attempt keeps the packages that arrived completely.
+function Install-Package($list) {
+  foreach ($try in 1..3) {
+    if ($try -gt 1) { Write-Host "The download was interrupted. Trying again ($try of 3)." }
+    & $py -m pip install --disable-pip-version-check --timeout 60 -r $list | Out-Host
+    if ($LASTEXITCODE -eq 0) { return $true }
+  }
+  return $false
+}
+
 $root = Split-Path $PSScriptRoot -Parent
 $venv = Join-Path $env:USERPROFILE ".lattice\venv"
 $py = Join-Path $venv "Scripts\python.exe"
@@ -38,12 +48,10 @@ if (-not (Test-Path $py)) {
   if ($LASTEXITCODE) { throw "Could not create the Python environment" }
 }
 Write-Host "Installing Python packages (about 1 GB on disk, mostly the CPU build of PyTorch)"
-& $py -m pip install --disable-pip-version-check -r "$root\requirements.txt"
-if ($LASTEXITCODE) { throw "Installing the required packages failed" }
+if (-not (Install-Package "$root\requirements.txt")) { throw "Installing the required packages failed. Check the internet connection and run this again; finished downloads are kept." }
 if (-not $NoOptional) {
   Write-Host "Installing optional packages: STEP export, 3D solid check, XGBoost, tests"
-  & $py -m pip install --disable-pip-version-check -r "$root\requirements-optional.txt"
-  if ($LASTEXITCODE) { Write-Warning "Some optional packages did not install. LATTICE works without them." }
+  if (-not (Install-Package "$root\requirements-optional.txt")) { Write-Warning "Some optional packages did not install. LATTICE works without them." }
 }
 if (-not $NoDesktop) {
   $manual = "The desktop app needs Node.js 22.12 or newer from nodejs.org. Use -NoDesktop to skip it."

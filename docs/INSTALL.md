@@ -81,6 +81,7 @@ Answers take one to three minutes on a laptop processor.
 | "The calculation service did not start" | The first start after installation can be slow while antivirus software scans the packages. Try again. If it fails twice, run the `serve` command above to see the error. |
 | Windows warns about `LATTICE.cmd` | The file came from the internet and is not signed. Read it first; it is short. Then choose *More info*, *Run anyway*. |
 | "running scripts is disabled on this system" | Use the commands above. They allow the setup script for that one run and change no system setting. |
+| Setup stops during a download | It tries three times by itself. If it still fails, run it again: finished downloads are kept. |
 | Setup or the window fails after moving the project folder | Run `scripts\setup.ps1` again from the new place. |
 | A command ends with "nanobind: leaked ... instances" | Harmless. The CAD library used for STEP export prints this when Python exits. Results are not affected. |
 | STEP export or 3D solid check is unavailable | Run the setup without `-NoOptional`. |
