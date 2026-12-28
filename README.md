@@ -8,6 +8,7 @@ and optimize it with every finalist checked by the original solver. All on your 
 </p>
 
 <p align="center">
+<a href="https://github.com/mehdi24568/lattice/actions/workflows/tests.yml"><img alt="Clean install and tests" src="https://github.com/mehdi24568/lattice/actions/workflows/tests.yml/badge.svg"></a>
 <img alt="Status: research prototype" src="https://img.shields.io/badge/status-research%20prototype-b07a1e">
 <a href="LICENSE"><img alt="Licence: Apache 2.0" src="https://img.shields.io/badge/licence-Apache%202.0-0e3b43"></a>
 <img alt="Platform: Windows" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0e3b43">
@@ -27,7 +28,7 @@ and optimize it with every finalist checked by the original solver. All on your 
 
 ![The guided demo: inspecting the lattice, solving it, testing the predictions, replaying the search and comparing candidates](docs/media/lattice-demo.gif)
 
-<p align="center"><a href="docs/media/lattice-demo.mp4">Watch the full demo video</a>, recorded from the running application</p>
+<p align="center"><a href="#screens">Watch the full demo video</a>, recorded from the running application</p>
 
 > [!IMPORTANT]
 > LATTICE is a research and design-exploration tool. **No result has been compared with a physical panel, and nothing
@@ -132,6 +133,10 @@ Every statement is traced to its evidence in the [claims register](docs/CLAIMS_R
 
 ## Screens
 
+The whole demo in 91 seconds, recorded from the running application:
+
+https://github.com/user-attachments/assets/0804e932-f03c-4134-b84b-c7f16fafe723
+
 | | |
 |:---:|:---:|
 | ![Lattice panel in 3D with load arrows, supports, requirements and laminate](docs/images/02-geometry.png) **Geometry, load and supports** | ![Deflected panel with its results against the requirements](docs/images/03-simulation.png) **Simulation** |
@@ -187,7 +192,7 @@ Equations, material sources, assumptions and the benchmark protocol are in [METH
   were not confirmed in a source. The application shows the origin of every material.
 - **No comparison with an established solver.** The independent 3D solid check covers orthogrids only.
 - **Narrow learning problem.** Six variables, one lattice, one material and one load at a time.
-- **Limited platforms.** Developed and tested on one Windows 11 computer. There is no installer package.
+- **Limited platforms.** Tested on one Windows 11 computer and on GitHub's Windows machines. There is no installer package.
 
 The full discussion is in [VALIDATION.md](docs/VALIDATION.md#7-known-limitations).
 
@@ -239,7 +244,7 @@ $env:PYTHONPATH = "backend"; & "$env:USERPROFILE\.lattice\venv\Scripts\python.ex
 
 ## Roadmap
 
-The next steps are those that would raise confidence most: test runs on a clean machine, a measured physical panel, a
+The next steps are those that would raise confidence most: a measured physical panel, a
 comparison with an established solver, and confirmed material values. See [ROADMAP.md](docs/ROADMAP.md) and the
 [changelog](CHANGELOG.md).
 

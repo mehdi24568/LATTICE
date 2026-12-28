@@ -7,7 +7,6 @@ how visible they are. There are no dates.
 
 | Item | Why | Done when |
 |---|---|---|
-| Clean-machine test runs | Tests have only run on the development computer | The workflow in `.github/workflows/tests.yml` has passed on GitHub's Windows machine |
 | Physical panel test | Nothing has been compared with reality | One panel of measured dimensions and material is loaded, and measured deflection is published beside the prediction with both uncertainties |
 | Comparison with an established solver | The current 3D check is part of this project | CalculiX, or a similar solver, reproduces the sample panel for all four lattices |
 | Confirmed material values | Poisson's ratio of 6061-T6 and laminate G13 and G23 are assumed | Every value has a primary source |

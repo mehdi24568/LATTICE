@@ -197,7 +197,8 @@ comparisons with it describe this example and not a general saving.
 - Both studies are synthetic: training data and reference come from the same frame model.
 - Six variables and a few hundred designs is a small problem. Nothing here shows how the methods scale to more.
 - CalculiX was not available, so no comparison with a general-purpose solver was made.
-- Tested on one Windows 11 computer. A fresh clone was set up there through `LATTICE.cmd demo`, with an empty home folder
+- Tested on one Windows 11 computer and on GitHub's Windows machines. On the computer, a fresh clone was set up there through `LATTICE.cmd demo`, with an empty home folder
   and empty download caches. Setup took 7 minutes, the demo opened, and all tests and the quick aluminium study passed.
-  Python and Node.js were already installed, so this is not a clean-machine test, and the winget step has not been run.
+  Python and Node.js were already installed there. On a [new GitHub machine](https://github.com/mehdi24568/lattice/actions/runs/52238525141), setup, all tests and all 26 benchmarks
+  passed as well. The winget step of setup has not been run anywhere.
 - The PINN supports CUDA in code, but that path has not been run.
