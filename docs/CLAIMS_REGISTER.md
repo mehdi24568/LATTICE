@@ -12,8 +12,8 @@ here should not be made.
 | Observed | Seen in a single trial |
 
 **Commands.** *Workflow* is `python -m lattice workflow`, *verify* is `python -m lattice verify`, both run as shown in the
-[README](../README.md#tests). Measured values come from dataset version `989875503a6a` with fixed seeds. Another processor
-or library version may change late digits.
+[README](../README.md#tests). Measured values come from dataset version `989875503a6a` with fixed seeds, except in the
+section on the demo study, which uses `568f09bc97a4`. Another processor or library version may change late digits.
 
 ## Solver
 
@@ -56,6 +56,22 @@ or library version may change late digits.
 | O3 | The front covers 1.11 times the objective area of 60 sampled designs | Measured | workflow | Not an equal-cost comparison: the surrogate was trained on 177 simulations |
 | O4 | The search finds known fronts of two standard problems | Tested | `test_search_on_problems_with_known_fronts` | ZDT1 and Binh-Korn |
 | O5 | One candidate stayed feasible in 60 of 60 varied panels (95% interval 94 to 100%) | Measured | workflow | The scatter values are assumptions, not manufacturing data |
+
+## Demo study
+
+Evidence: [VALIDATION.md](VALIDATION.md#6-composite-study-of-the-guided-demo) and the [tables](../benchmarks/README.md).
+
+| ID | Claim | Level | Evidence | Limits |
+|---|---|---|---|---|
+| D1 | Shipped results equal what the current solver gives | Tested, tolerance 1e-6 | `test_shipped_numbers_are_what_the_solver_gives_now` | The start design, every sixth candidate and four dataset rows are solved again |
+| D2 | Best deflection model: 0.09% mean error on unseen designs, 2.3% outside the range | Measured | model_comparison.csv | 49 and 60 designs, one split, untuned models |
+| D3 | With 15 training designs, plate theory cuts compliance error from 17% to 0.55% | Measured | learning curve | Compliance only |
+| D4 | All 24 candidates held every limit when solved by the frame model | Measured | pareto_candidates.csv | One search, one seed |
+| D5 | The front covers 1.13 times the objective area of 60 sampled designs | Measured | optimization record | Not an equal-cost comparison: the surrogate was trained on 177 simulations |
+| D6 | The lightest design holds in 47% of varied copies, two heavier ones in 100% | Measured | robustness records | 60 copies each. The scatter values are assumptions. |
+| D7 | A prediction takes about 24 ms, a frame solution about 590 ms | Measured | optimization record | One computer. Most of the 24 ms computes the exact strut area. |
+| D8 | The demo never changes the user's workspace, apart from *Copy to my workspace* | Tested | `test_user_workspace_is_untouched_by_starting_using_and_resetting` | |
+| D9 | The demo works without a network | Tested | `test_whole_demo_runs_without_a_network` | After setup. The test blocks every connection of the service that leaves the computer. |
 
 ## Application
 

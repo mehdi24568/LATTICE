@@ -53,6 +53,27 @@ flowchart TB
 The command line, the tests and the interface all call `Services`, so they run the same calculations. The interface
 contains no engineering formulas; it only formats and draws what the service returns.
 
+## Guided demo
+
+The demo is the same service working on a second, separate workspace.
+
+| | Your workspace | Demo workspace |
+|---|---|---|
+| Folder | `%USERPROFILE%\.lattice\data` | `%USERPROFILE%\.lattice\data\demo` |
+| Database | its own | its own |
+| Address prefix | `/api` | `/api/demo/workspace` |
+| Starts with | nothing | the study in `examples/composite-panel` |
+| Reset | not possible | restores the study, keeps exported files |
+
+Both prefixes are served by the same routes, so the demo has no calculation code of its own (`demo.py`). The stored study
+holds results as JSON, the dataset as CSV and network weights. It contains no pickled models, because loading those would
+run code from the repository. The models it uses for predictions are fitted again on your computer from the stored designs
+and kernel parameters, and their test errors are compared with the stored ones.
+
+Before the study is loaded, its dataset must match its recorded content hash. Every stored result carries the date,
+computer and versions that produced it, and the interface labels it *Precomputed*. Results calculated on your computer
+are labelled *Calculated on this computer*. The first kind never gets the second label.
+
 ## Storage
 
 Every result is a record with a permanent identifier such as `sim-261227-f9abcb`, a summary, and references to the
@@ -118,9 +139,10 @@ next start.
 | `backend/lattice` | calculations, learning, service |
 | `backend/tests` | tests |
 | `ui/src` | interface |
-| `desktop` | Electron shell and its smoke test |
-| `scripts` | setup and build |
-| `samples` | description and content hash of the sample dataset |
+| `desktop` | Electron shell, its smoke test and the demo recorder |
+| `scripts` | setup, build and media |
+| `examples` | the demo study with the script that calculates it, and the description of the aluminium dataset |
+| `benchmarks` | measured results as tables |
 | `docs` | documentation, with screenshots in `docs/images` |
 
 Python packages, Node packages and results live in `%USERPROFILE%\.lattice`. This keeps the project folder small, which

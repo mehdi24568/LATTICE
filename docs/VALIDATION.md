@@ -1,14 +1,18 @@
 # Validation
 
-Three questions are kept apart throughout.
+Four kinds of evidence are kept apart throughout. Only the last one says anything about reality, and LATTICE has none.
 
-| Question | Status |
-|---|---|
-| Does the solver solve its equations correctly? | Verified, section 1 |
-| Do surrogates reproduce the solver? | Measured, sections 2 to 4 |
-| Does any of it match a real panel? | **Not tested. No physical experiment was made.** |
+| Kind | Question | Status |
+|---|---|---|
+| Numerical verification | Does the solver solve its equations correctly? | Done, section 1 |
+| Cross-model comparison | Do the surrogates and the network reproduce the solver? | Measured, sections 2 to 4 |
+| Synthetic benchmark | Does the search find good designs, judged by the solver? | Measured, section 5 |
+| Experimental validation | Does any of it match a real panel? | **Not done. No physical experiment was made.** |
 
-Conditions: sample project (orthogrid, aluminium 6061-T6, 2 kPa, simply supported), dataset version `989875503a6a`,
+Two studies are reported. Sections 1 to 5 describe the aluminium orthogrid study. Section 6 describes the composite
+triangular-grid study that ships with the guided demo. The model rankings of the two differ in places, which shows how
+little a single ranking can be generalized.
+Conditions of sections 1 to 5: sample project (orthogrid, aluminium 6061-T6, 2 kPa, simply supported), dataset version `989875503a6a`,
 fixed seeds, Intel i5-1135G7 with four cores, 16 GB memory, Windows 11, no graphics card. Other programs were running,
 so times are indicative.
 
@@ -124,7 +128,64 @@ The search method itself is tested on two problems with known fronts (ZDT1 and B
 A quick run with only 48 training designs had 2 of 8 candidates rejected by the frame model. Checking every candidate
 is necessary, not decoration.
 
-## 6. Known limitations
+## 6. Composite study of the guided demo
+
+Triangular grid, carbon/epoxy laminate `cfrp_mix`, 5 kPa, simply supported, dataset version `568f09bc97a4`: 300 designs
+inside the ranges and 60 outside, all solved. Splits: 177 train, 29 validation, 45 calibration, 49 test. The files and the
+script are in [examples/composite-panel](../examples/composite-panel/README.md), and the complete tables in
+[benchmarks](../benchmarks/README.md).
+
+**Surrogates.** Mean relative error against the frame model, test | outside the range:
+
+| Model | Deflection | Compliance | Strength | Frequency | Buckling |
+|---|---|---|---|---|---|
+| Plate prior + GP | **0.09 \| 2.3%** | **0.07 \| 0.6%** | | **0.02 \| 0.1%** | **3.8 \| 26%** |
+| PINN prior + GP | 0.10 \| 2.5% | 0.07 \| 0.7% | | | |
+| Gaussian process | 0.44 \| 11% | 0.29 \| 1.8% | **3.0 \| 8.4%** | 0.15 \| 0.9% | 5.0 \| 21% |
+| Quadratic ridge | 1.9 \| 4.7% | 1.7 \| 4.3% | 3.6 \| 13% | 0.91 \| 2.5% | 9.7 \| 19% |
+| Neural network | 2.2 \| 12% | 2.1 \| 12% | 2.9 \| 8.4% | 0.75 \| 4.9% | 6.2 \| 24% |
+| Plate theory | 3.8 \| 5.1% | 8.8 \| 11% | | 1.7 \| 1.8% | 19 \| 101% |
+| PINN | 3.9 \| 5.1% | 9.0 \| 11% | | | |
+| Tree ensembles, lowest of five | 15 \| 48% | 18 \| 55% | 12 \| 37% | 5.5 \| 19% | 18 \| 165% |
+
+Bold marks the model chosen on validation error. Here the plate prior is best for deflection, while for the aluminium
+orthogrids the plain Gaussian process was. With 15 training designs the plate prior cuts compliance error from 16.9% to
+0.55%.
+
+**Intervals.** Coverage of the nominal 90% interval of the chosen models:
+
+| Output | Test | Outside range |
+|---|---|---|
+| Deflection | 98% | 98% |
+| Compliance | 100% | 97% |
+| Strength index | 88% | 87% |
+| Frequency | 92% | 93% |
+| Buckling load | 98% | 88% |
+
+In this study the chosen intervals happened to hold outside the range as well. The aluminium study shows that this cannot
+be relied on, and other models in this study fell as low as 30%. The interface therefore strikes every interval through
+outside the range.
+
+**Optimization.** Minimize mass and deflection of the 0.7 × 0.6 m panel with deflection at most 2.4 mm, strength index at
+most 0.25, frequency at least 100 Hz, buckling load at least 60 kN/m and depth 8 to 16 mm.
+
+| | |
+|---|---|
+| Surrogate evaluations | 3,660 in 86 s, about 24 ms each |
+| Candidates solved by the frame model | 24 in 14 s, about 590 ms each, none rejected |
+| Hypervolume against 60 sampled designs | 1.13 times |
+
+| Design | Mass | Deflection | Buckling load | Varied copies that hold (95% interval) |
+|---|---|---|---|---|
+| Starting design | 1.00 kg | 3.77 mm, fails | 107 kN/m | |
+| C00, lightest | 0.98 kg | 2.36 mm | 68 kN/m | 47% (35 to 59%) |
+| C04, at most 85% of every limit used | 1.16 kg | 1.83 mm | 91 kN/m | 100% (94 to 100%) |
+| C12, middle of the front | 2.23 kg | 0.90 mm | 437 kN/m | 100% (94 to 100%) |
+
+Almost every candidate uses the full 16 mm of depth, as beam theory suggests. The starting design was a first guess, so
+comparisons with it describe this example and not a general saving.
+
+## 7. Known limitations
 
 - Linear elastic, small displacements, perfect geometry and rigid joints. No local stress concentration at joints.
 - No fatigue, fracture, delamination, interlaminar stress, residual stress, temperature or contact.
@@ -133,6 +194,7 @@ is necessary, not decoration.
 - Surrogates cover one lattice, material, pressure and support type at a time. Datasets are always simply supported.
 - Dataset results above half the depth in deflection or above yield are kept but flagged, since linear theory
   overestimates there.
+- Both studies are synthetic: training data and reference come from the same frame model.
 - Six variables and a few hundred designs is a small problem. Nothing here shows how the methods scale to more.
 - CalculiX was not available, so no comparison with a general-purpose solver was made.
 - Tested on one Windows 11 computer. A fresh clone was set up there with an empty home folder, and setup, the quick sample

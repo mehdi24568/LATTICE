@@ -3,8 +3,8 @@
 <p align="center"><b>Physics-Informed Surrogate &amp; Structural Optimization Studio</b></p>
 
 <p align="center">
-A local desktop application that simulates lattice panels, learns fast predictors from the results,<br>
-measures where those predictors stop being reliable, and checks every optimized design with the original solver.
+Design a lattice panel, solve it, teach fast models to predict it, find out where those models fail,<br>
+and optimize it with every finalist checked by the original solver. All on your own computer.
 </p>
 
 <p align="center">
@@ -14,71 +14,132 @@ measures where those predictors stop being reliable, and checks every optimized 
 <img alt="Python 3.13" src="https://img.shields.io/badge/Python-3.13-0090a0?logo=python&logoColor=white">
 <img alt="PyTorch 2.16" src="https://img.shields.io/badge/PyTorch-2.16-0090a0?logo=pytorch&logoColor=white">
 <img alt="React 19" src="https://img.shields.io/badge/React-19-4f58b0?logo=react&logoColor=white">
-<img alt="Electron 45" src="https://img.shields.io/badge/Electron-45-4f58b0?logo=electron&logoColor=white">
 </p>
 
 <p align="center">
-<a href="#install">Install</a> ·
-<a href="#first-demonstration">First demonstration</a> ·
-<a href="docs/ARCHITECTURE.md">Architecture</a> ·
+<a href="#try-the-demo">Try the demo</a> ·
+<a href="#results">Results</a> ·
 <a href="docs/METHODS.md">Methods</a> ·
 <a href="docs/VALIDATION.md">Validation</a> ·
+<a href="docs/ARCHITECTURE.md">Architecture</a> ·
 <a href="#limitations">Limitations</a>
 </p>
 
-![LATTICE showing the calculated deflection of a 7 by 6 orthogrid panel](docs/images/simulation.png)
+![The guided demo: inspecting the lattice, solving it, testing the predictions, replaying the search and comparing candidates](docs/media/lattice-demo.gif)
+
+<p align="center"><a href="docs/media/lattice-demo.mp4">Watch the full demo video</a>, recorded from the running application</p>
 
 > [!IMPORTANT]
 > LATTICE is a research and design-exploration tool. **No result has been compared with a physical panel, and nothing
 > it produces is a certified engineering analysis.** See [Limitations](#limitations).
 
-## Why it exists
+## The problem
 
-Exploring an engineering design means running many similar simulations. A learned model can replace most of them, but it
-raises a harder question: when can you believe it?
+Improving a structure means solving many variants of it. A learned model can stand in for most of those solutions: in the
+demo study it was about 25 times faster than the solver. It also raises a harder question: **when can you believe it?**
 
-LATTICE puts structural analysis, surrogate modelling, uncertainty evaluation and multi-objective optimization into one
-workflow, and answers that question with measurements. Models are scored on unseen designs and again outside their
-training range. Final designs go back to the solver before they are called feasible.
+LATTICE answers with measurements. Every model is scored on designs it never saw and again outside the range it was
+trained on. Every prediction carries an interval and a warning when it leaves tested ground. No optimized design is
+reported until the solver has confirmed it.
 
 ```mermaid
 flowchart LR
-  A[Design] --> B[Simulate] --> C[Generate data] --> D[Train] --> E[Validate] --> F[Optimize] --> G[Explain]
-  F -. "every candidate solved again" .-> B
+  A[01 Design] --> B[02 Simulate] --> C[03 Learn] --> D[04 Validate] --> E[05 Optimize] --> F[06 Export]
+  E -. "every finalist solved again" .-> B
 ```
 
-| Step | What happens |
+## Try the demo
+
+You need Windows 10 or 11 (64-bit), about 3 GB of disk space, and an internet connection for the first setup. LATTICE
+uses [Python 3.13](https://www.python.org/downloads/) and [Node.js](https://nodejs.org/) 22.12 or newer. If one is
+missing, setup offers to install it.
+
+Download or clone this repository, open PowerShell in its folder, and run:
+
+```powershell
+.\LATTICE.cmd demo
+```
+
+The first run offers to set everything up, which takes about ten minutes. After that the demo opens in seconds and needs
+no internet connection, account or AI model. Details and fixes are in [INSTALL.md](docs/INSTALL.md).
+
+**The task:** a 700 x 600 mm carbon-fibre lattice panel carries 5 kPa, about 214 kg. It may bend 2.4 mm at most. The
+first guess bends 3.8 mm.
+
+| Step | What you do |
 |---|---|
-| **Design** | Choose one of four lattice families, its dimensions and a metal or fibre laminate |
-| **Simulate** | Solve a 3D frame model for deflection, strength, vibration and buckling |
-| **Generate data** | Sample and solve hundreds of designs in parallel |
-| **Train** | Fit surrogates, and a neural network that learns the plate equations without simulation data |
-| **Validate** | Score every model on unseen designs, inside and outside the training range |
-| **Optimize** | Search for trade-offs, then solve each candidate again with the frame model |
-| **Explain** | Build a report that labels each section as calculated, predicted, assumed or AI-written |
+| **01 Design** | Turn the lattice in 3D, see its load, supports and laminate, change its struts |
+| **02 Simulate** | Solve it on your computer and see bending, strength, vibration and buckling |
+| **03 Learn** | Compare twelve models trained on 360 solved panels |
+| **04 Validate** | Push a prediction out of its tested range and compare it with the solver |
+| **05 Optimize** | Replay the search, pick designs from the Pareto front, compare them side by side |
+| **06 Export** | Build an engineering report, save checked STEP or STL geometry |
 
-## What it found
+The dataset, trained models and search are precomputed so that you do not have to wait. Each one is labelled
+*Precomputed* with its date, and has a button that runs the real calculation on your computer. Single simulations always
+run live. The demo has its own workspace, can be reset at any time, and never touches your projects.
 
-Measured on the sample study: 360 aluminium orthogrid panels, on a four-core laptop processor without a graphics card.
+## Results
+
+### The demo study
+
+Composite triangular grid, 360 solved panels, four-core laptop processor without a graphics card.
+
+| Design | Mass | Deflection (limit 2.4 mm) | Varied copies that hold every limit |
+|---|---|---|---|
+| Starting design | 1.00 kg | 3.77 mm, fails | |
+| Lightest found | 0.98 kg | 2.36 mm | 47% |
+| Recommended, with margin | 1.16 kg | 1.83 mm | 100% |
+| Stiffer option | 2.23 kg | 0.90 mm | 100% |
+
+The lightest design meets every limit on paper, and more than half of its slightly varied copies break one. Finding that
+out is the point of the exercise. All 24 designs proposed by the search held every limit when the solver checked them.
+Their front covers 1.13 times the objective area of 60 sampled designs.
+
+"Varied copies" are 60 solver runs with stiffness, load and strut size scattered by assumed amounts, not by measured
+manufacturing data.
+
+### Which model predicts best
+
+Mean relative error of the deflection against the solver:
+
+| Model | Unseen designs | Outside the training range |
+|---|---|---|
+| Plate theory corrected by a Gaussian process | **0.09%** | **2.3%** |
+| Physics-informed network corrected by a Gaussian process | 0.10% | 2.5% |
+| Gaussian process | 0.44% | 11% |
+| Quadratic ridge | 1.9% | 4.7% |
+| Neural network | 2.2% | 12% |
+| Plate theory alone | 3.8% | 5.1% |
+| Physics-informed network alone | 3.9% | 5.1% |
+| Tree ensembles (lowest of five) | 15% | 48% |
+
+49 unseen designs, 60 outside the range, one split, untuned models. All six outputs are in
+[benchmarks](benchmarks/README.md).
+
+### What else was measured
 
 | Question | Result |
 |---|---|
 | Is the solver right? | 26 of 26 numerical benchmarks pass. All four lattices converge to plate theory within 0.13%. |
-| How good are the surrogates? | The best deflection model has 0.65% mean error on unseen designs and 3.6% outside the training range. |
-| Does the physics-informed network work? | Yes. With no simulation data it matches the exact plate solution to 0.22% (median) and 1.54% (worst). |
-| Does physics help the other models? | Most when data is scarce. With 15 training designs, plate theory cuts compliance error from 8.7% to 1.0%. |
-| Do the optimized designs hold up? | All 24 candidates stayed feasible when the frame model solved them again. |
+| Does the physics-informed network work? | Yes. Without simulation data it matches the exact plate solution to 0.22% (median) and 1.54% (worst). |
+| Is it better than conventional methods? | **No.** This plate problem has an exact formula, which is the practical choice. The network demonstrates the method. |
+| Does physics help the other models? | Most when data is scarce. With 15 training designs it cuts compliance error from 17% to 0.55%. |
+| Do the rankings generalize? | Not fully. In a second study with aluminium orthogrids, the plain Gaussian process predicts deflection best. |
+| Do uncertainty intervals always hold? | No. In that second study, nominal 90% intervals caught only 50% of buckling results outside the training range. |
 
-Three results are less flattering, and just as useful:
+Every statement is traced to its evidence in the [claims register](docs/CLAIMS_REGISTER.md).
 
-- **The neural network adds no real accuracy over plate theory.** This plate problem has an exact series solution, which
-  is the practical choice. The network demonstrates the method.
-- **Popular tree models fail here.** Random forests and boosting have 15 to 23% deflection error, and 54 to 68% outside
-  the training range.
-- **Uncertainty intervals break down outside the training range.** For buckling, nominal 90% intervals cover only 50% of
-  true values there. The application warns about it and strikes them through.
+## Screens
 
-Each statement is traced to its evidence in the [claims register](docs/CLAIMS_REGISTER.md).
+| | |
+|:---:|:---:|
+| ![Lattice panel in 3D with load arrows, supports, requirements and laminate](docs/images/02-geometry.png) **Geometry, load and supports** | ![Deflected panel with its results against the requirements](docs/images/03-simulation.png) **Simulation** |
+| ![Twelve models ranked inside and outside the training range](docs/images/04-surrogates.png) **Model comparison** | ![Prediction leaving the tested range, with the interval struck through](docs/images/05-uncertainty.png) **Uncertainty and validation** |
+| ![Pareto front of mass against deflection with three selected designs](docs/images/06-pareto.png) **Pareto optimization** | ![Four designs side by side with the share of each limit they use](docs/images/07-candidates.png) **Candidate comparison** |
+| ![Generated engineering report and export options](docs/images/08-report.png) **Report and export** | ![Overview page of the full application](docs/images/01-overview.png) **Full application** |
+
+All images are captures of the running application, reduced in size.
 
 ## Capabilities
 
@@ -91,69 +152,29 @@ Each statement is traced to its evidence in the [claims register](docs/CLAIMS_RE
 | Materials | Isotropic metals and symmetric, balanced laminates; classical lamination theory with Tsai-Hill failure |
 | Datasets | Latin hypercube or Sobol sampling, splits without shared cell counts, content hash, CSV and Parquet |
 | Surrogates | Twelve models compared on identical inputs and splits, including hybrids that correct plate theory |
-| PINN | One network for all simply supported panels, trained on the governing equations only |
+| Physics-informed network | One network for all simply supported panels, trained on the governing equations only |
 | Reliability | Split-conformal intervals, measured coverage, training-range warnings |
-| Optimization | NSGA-II with constraints, frame solution of every candidate, sampling baseline, robustness study |
-| Output | Checked STL, STEP and JSON geometry; HTML, Markdown and PDF reports |
-| Desktop | Electron shell with a sandboxed page and a token-protected local service |
+| Optimization | NSGA-II with constraints, solver check of every candidate, sampling baseline, robustness study |
+| Output | STL, STEP and JSON geometry, read back and checked; HTML, Markdown and PDF reports with full provenance |
+| Desktop | Electron window with a sandboxed page and a token-protected local service |
 
-**Experimental**
+**Experimental:** an optional local AI analyst, which needs Ollama. Its numbers are checked against stored results, its
+reasoning is not. GPU training exists in code and has never been run.
 
-| Area | State |
-|---|---|
-| Local AI analyst | Optional, needs Ollama. Its numbers are checked against stored results, its reasoning is not. In a trial, a small model made up comparisons. |
-| GPU training | The code path exists and has never been run. |
+**Not available:** installer package, external solvers, datasets with clamped edges, macOS and Linux setup.
 
-**Not available**: installer package, CalculiX or other external solvers, datasets with clamped edges, macOS and Linux
-setup. See the [roadmap](docs/ROADMAP.md).
+## Methods in brief
 
-## Screens
+- **Solver.** Every strut is a chain of 3D beam elements with bending, shear, torsion and stretching. Linear statics,
+  free vibration and linear buckling. Joints are rigid and counted once in the mass.
+- **Supports and load.** Uniform pressure on the struts. Edges are held vertically and free to rotate and to move in plane.
+- **Data.** 60% of the designs train the models, 10% choose between them, 15% set the intervals and 15% score them.
+  Designs with the same cell counts never appear in two groups. A separate set lies outside the design range.
+- **Intervals.** Split-conformal, at a nominal 90%. The coverage actually achieved is measured and shown.
+- **Search.** NSGA-II minimizes mass and deflection under explicit limits. It is a heuristic, so its results are the best
+  designs found and not proven optima.
 
-| | |
-|:---:|:---:|
-| ![Overview page with projects and benchmark results](docs/images/overview.png) **Overview** | ![Geometry page with a 3D lattice and material data](docs/images/geometry.png) **Geometry and material** |
-| ![Bar charts of twelve models ranked by error](docs/images/surrogate.png) **Model comparison** | ![PINN training curves and accuracy](docs/images/physics.png) **Physics-informed network** |
-| ![Predictions with intervals and training range](docs/images/reliability.png) **Reliability** | ![Pareto front of mass against deflection](docs/images/optimization.png) **Optimization** |
-| ![Dataset page with design space and splits](docs/images/dataset.png) **Dataset** | ![Generated engineering report](docs/images/reports.png) **Generated report** |
-
-All images are unedited captures of the running application showing the sample study.
-
-## Install
-
-You need Windows 10 or 11, [Python 3.13](https://www.python.org/downloads/) (64-bit),
-[Node.js](https://nodejs.org/) 22.12 or newer, and about 3 GB of disk space.
-
-Download or clone this repository, open PowerShell in its folder, and run:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\setup.ps1
-```
-
-```powershell
-.\LATTICE.cmd
-```
-
-Setup takes about ten minutes. It downloads packages from PyPI, PyTorch, npm and the Electron releases on GitHub.
-Everything goes into `%USERPROFILE%\.lattice`; nothing is installed system-wide. Options and fixes are in
-[INSTALL.md](docs/INSTALL.md).
-
-## First demonstration
-
-Results are not stored in the repository, so a new installation starts empty. One command calculates the sample study.
-The quick version takes one to two minutes. It uses fewer designs and skips the 3D solid check, so its numbers differ
-from those above. Without `--quick` the full study takes about six minutes and gives the numbers above.
-
-```powershell
-$env:PYTHONPATH = "backend"; & "$env:USERPROFILE\.lattice\venv\Scripts\python.exe" -m lattice workflow --quick
-```
-
-Then start LATTICE, choose **Open sample project** on the Overview page, and look at:
-
-1. **Simulation**: the deflected panel. Switch to Strength or a vibration mode.
-2. **Surrogates**: the ranking of the models, inside and outside the training range.
-3. **Reliability**: set the depth to 25 mm. The design leaves the training range and the intervals are struck through.
-4. **Optimization**: select a point on the front to see its margins, then open it in Geometry.
-5. **Reports**: the generated report, ready to save as PDF.
+Equations, material sources, assumptions and the benchmark protocol are in [METHODS.md](docs/METHODS.md).
 
 ## Limitations
 
@@ -164,34 +185,30 @@ Then start LATTICE, choose **Open sample project** on the Overview page, and loo
   fracture, delamination or stress concentration at joints. Real buckling loads are lower than ideal ones.
 - **Some material values are assumed.** The Poisson's ratio of aluminium 6061-T6 and two shear moduli of each laminate
   were not confirmed in a source. The application shows the origin of every material.
-- **No comparison with an established solver.** CalculiX is not integrated. The 3D solid check covers orthogrids only.
-- **Narrow learning problem.** Six variables, one lattice, one material and one load at a time. Other problems may rank the
-  models differently.
-- **Limited platforms.** Developed and tested on one Windows 11 computer. There is no installer package, and the GPU path
-  has not been validated.
+- **No comparison with an established solver.** The independent 3D solid check covers orthogrids only.
+- **Narrow learning problem.** Six variables, one lattice, one material and one load at a time.
+- **Limited platforms.** Developed and tested on one Windows 11 computer. There is no installer package.
 
-The full discussion is in [VALIDATION.md](docs/VALIDATION.md).
+The full discussion is in [VALIDATION.md](docs/VALIDATION.md#7-known-limitations).
 
 ## How it is built
 
-An Electron window shows a React interface, which talks to a Python service on the same computer. The service holds all
-calculations and stores results in SQLite and plain files. The [architecture document](docs/ARCHITECTURE.md) has the
-diagram, the data schema and the security design.
+An Electron window shows a React and three.js interface, which talks to a Python service on the same computer. The
+service holds all calculations and stores results in SQLite and plain files. The [architecture](docs/ARCHITECTURE.md)
+document has the diagram, data schema and security design.
 
 | Layer | Technologies |
 |---|---|
 | Numerics | NumPy 2.5, SciPy 1.18, Shapely 2.2 |
 | Learning | PyTorch 2.16 (CPU), scikit-learn 1.10, XGBoost 3.5 (optional) |
-| Data | pandas 3.1, PyArrow 27, SQLite |
-| Service | Python 3.13, FastAPI 0.169, Pydantic 2.14, Uvicorn 0.58 |
-| Interface | React 19.3, TypeScript 7.1, three.js 0.188, Vite 8.4 |
-| Desktop | Electron 45.8 |
+| Data and service | pandas 3.1, PyArrow 27, SQLite, FastAPI 0.169, Pydantic 2.14 |
+| Interface | React 19.3, TypeScript 7.1, three.js 0.188, Vite 8.4, Electron 45.8 |
 | Checks and export | scikit-fem 13 (3D solid), build123d 0.15 (STEP), pytest 9.2 |
 
 ## Tests
 
-65 automated tests cover the mechanics, data leakage, calibration, network derivatives, optimization, the HTTP interface,
-the complete workflow and the real desktop window. They take two to three minutes.
+75 automated tests cover the mechanics, data leakage, calibration, network derivatives, optimization, the HTTP interface,
+the guided demo and the real desktop window. They take about five minutes.
 
 ```powershell
 & "$env:USERPROFILE\.lattice\venv\Scripts\python.exe" -m pytest -n 4
@@ -203,17 +220,28 @@ The 26 numerical benchmarks can also be run alone:
 $env:PYTHONPATH = "backend"; & "$env:USERPROFILE\.lattice\venv\Scripts\python.exe" -m lattice verify
 ```
 
-## Documentation
+This recalculates the second study, with aluminium orthogrids, into your own workspace in about six minutes. Add
+`--quick` for a one to two minute version with fewer designs and therefore different numbers.
 
-| Document | Contents |
+```powershell
+$env:PYTHONPATH = "backend"; & "$env:USERPROFILE\.lattice\venv\Scripts\python.exe" -m lattice workflow
+```
+
+## Repository
+
+| Path | Contents |
 |---|---|
-| [Methods](docs/METHODS.md) | Equations, solver assumptions, materials, PINN, benchmark protocol, optimization |
-| [Validation](docs/VALIDATION.md) | Measured evidence and known limitations |
-| [Claims register](docs/CLAIMS_REGISTER.md) | Every claim, its evidence and how to reproduce it |
-| [Architecture](docs/ARCHITECTURE.md) | Components, data schema, security |
-| [Installation](docs/INSTALL.md) | Setup options, settings, troubleshooting |
-| [Roadmap](docs/ROADMAP.md) | What is missing and what comes next |
-| [Changelog](CHANGELOG.md) | Release history |
+| [backend](backend) | calculations, learning, service and tests |
+| [ui](ui), [desktop](desktop) | interface and desktop window |
+| [examples](examples/composite-panel/README.md) | the demo study and the script that calculates it |
+| [benchmarks](benchmarks/README.md) | measured results as tables |
+| [docs](docs) | [methods](docs/METHODS.md), [validation](docs/VALIDATION.md), [claims](docs/CLAIMS_REGISTER.md), [architecture](docs/ARCHITECTURE.md), [installation](docs/INSTALL.md), [roadmap](docs/ROADMAP.md) |
+
+## Roadmap
+
+The next steps are those that would raise confidence most: test runs on a clean machine, a measured physical panel, a
+comparison with an established solver, and confirmed material values. See [ROADMAP.md](docs/ROADMAP.md) and the
+[changelog](CHANGELOG.md).
 
 ## Contributing, citation and licence
 

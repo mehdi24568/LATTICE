@@ -16,5 +16,8 @@ First public version, released under the Apache License 2.0.
 - STL, STEP and JSON geometry export; HTML, Markdown and PDF reports
 - Optional local AI analyst with checked numbers (experimental)
 - Windows desktop application and command line
+- Guided demo in six steps, with its own workspace, a stored composite panel study and a reset
+- Side-by-side comparison of optimized candidates, in the demo and in reports
+- Launcher that offers to set up LATTICE on first use
 
-Known limitations are listed in [docs/VALIDATION.md](docs/VALIDATION.md#6-known-limitations).
+Known limitations are listed in [docs/VALIDATION.md](docs/VALIDATION.md#7-known-limitations).

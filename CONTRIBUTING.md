@@ -23,6 +23,7 @@ Follow [docs/INSTALL.md](docs/INSTALL.md) without `-NoOptional`, since the tests
 |---|---|
 | Run all tests | `& "$env:USERPROFILE\.lattice\venv\Scripts\python.exe" -m pytest -n 4` |
 | Run one file | `& "$env:USERPROFILE\.lattice\venv\Scripts\python.exe" -m pytest backend\tests\test_frame.py` |
+| Record the screenshots, video and GIF again | `powershell -ExecutionPolicy Bypass -File scripts\record.ps1` |
 | Rebuild the interface, with type check | `powershell -ExecutionPolicy Bypass -File scripts\build.ps1` |
 
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains where things are.
@@ -35,9 +36,11 @@ Follow [docs/INSTALL.md](docs/INSTALL.md) without `-NoOptional`, since the tests
 4. **Claims follow evidence.** If a change moves a published number, update [docs/VALIDATION.md](docs/VALIDATION.md) and
    [docs/CLAIMS_REGISTER.md](docs/CLAIMS_REGISTER.md) in the same change, including when the number gets worse.
 5. **Solver changes need a new solver version.** Change `SOLVER_VERSION` in `backend/lattice/__init__.py`, because it is
-   part of every dataset's identity.
+   part of every dataset's identity. Then calculate the demo study again with
+   `examples/composite-panel/build_study.py`; a test fails until its numbers match the solver.
 6. **Keep the page isolated.** The interface must not gain access to files, commands or Node.js.
-7. **Commit no results.** Datasets, databases, trained models and personal paths stay out of the repository.
+7. **Commit no results.** Datasets, databases, trained models and personal paths stay out of the repository. The one
+   exception is the demo study in `examples/composite-panel`, which is only ever written by its script.
 
 ## Branches
 

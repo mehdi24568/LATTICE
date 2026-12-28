@@ -24,6 +24,7 @@ the installed packages.
 | build123d (optional) | 0.15.0 | Apache-2.0 | STEP export |
 | scikit-fem (optional) | 13.0.0 | BSD | 3D solid check |
 | XGBoost (optional) | 3.5.0 | Apache-2.0 | surrogate |
+| Pillow (optional, installed with build123d) | 13.0.0 | MIT-CMU | documentation images |
 | pytest, pytest-xdist (optional) | 9.2.0, 3.9.0 | MIT | tests |
 | HTTPX (optional) | 0.29.0 | BSD-3-Clause | tests |
 | React, React DOM | 19.3.1 | MIT | interface |
