@@ -27,7 +27,7 @@ function Find-Python {
 # Large downloads sometimes stall. Each new attempt keeps the packages that arrived completely.
 function Install-Package($list) {
   foreach ($try in 1..3) {
-    if ($try -gt 1) { Write-Host "The download was interrupted. Trying again ($try of 3)." }
+    if ($try -gt 1) { Write-Host "The packages did not install completely. Trying again ($try of 3)." }
     & $py -m pip install --disable-pip-version-check --timeout 60 -r $list | Out-Host
     if ($LASTEXITCODE -eq 0) { return $true }
   }
