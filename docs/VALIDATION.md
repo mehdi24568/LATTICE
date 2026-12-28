@@ -11,8 +11,10 @@ of it.
 | Comparison with experiments | Does any of it match a real part? | **Panels: not done.** Printed PLA beams in bending: one published data set, in [EXPERIMENTAL_VALIDATION.md](EXPERIMENTAL_VALIDATION.md). |
 
 Two studies are reported. Sections 1 to 5 describe the aluminium orthogrid study. Section 6 describes the composite
-triangular-grid study that ships with the guided demo. The model rankings of the two differ in places, which shows how
-little a single ranking can be generalized.
+triangular-grid study that ships with the guided demo. The model rankings of the two differ in places, and some change with
+the data split alone, so a single ranking says little. Only the composite study was repeated over
+[20 splits](BENCHMARK.md#1-against-the-frame-solver-synthetic); the aluminium figures come from one.
+
 Conditions of sections 1 to 5: sample project (orthogrid, aluminium 6061-T6, 2 kPa, simply supported), dataset version `989875503a6a`,
 fixed seeds, Intel i5-1135G7 with four cores, 16 GB memory, Windows 11, no graphics card. Other programs were running,
 so times are indicative.
@@ -136,7 +138,9 @@ inside the ranges and 60 outside, all solved. Splits: 177 train, 29 validation, 
 script are in [examples/composite-panel](../examples/composite-panel/README.md), and the complete tables in
 [benchmarks](../benchmarks/README.md).
 
-**Surrogates.** Mean relative error against the frame model, test | outside the range:
+**Surrogates.** Mean relative error against the frame model, test | outside the range. This is the one split stored with the
+demo. **Over 20 other splits the deflection error of the best model is 0.18%, not 0.09%, and the buckling ranking does not
+hold**: see the [repeated benchmark](BENCHMARK.md#1-against-the-frame-solver-synthetic).
 
 | Model | Deflection | Compliance | Strength | Frequency | Buckling |
 |---|---|---|---|---|---|
@@ -151,7 +155,7 @@ script are in [examples/composite-panel](../examples/composite-panel/README.md),
 
 Bold marks the model chosen on validation error. Here the plate prior is best for deflection, while for the aluminium
 orthogrids the plain Gaussian process was. With 15 training designs the plate prior cuts compliance error from 16.9% to
-0.55%.
+0.55% here, and from 12% to 0.63% in the median of 20 splits.
 
 **Intervals.** Coverage of the nominal 90% interval of the chosen models:
 
@@ -163,8 +167,8 @@ orthogrids the plain Gaussian process was. With 15 training designs the plate pr
 | Frequency | 92% | 93% |
 | Buckling load | 98% | 88% |
 
-In this study the chosen intervals happened to hold outside the range as well. The aluminium study shows that this cannot
-be relied on, and other models in this study fell as low as 30%. The interface therefore strikes every interval through
+In this split the chosen intervals happened to hold, outside the range as well. That cannot be relied on: over 20 splits the
+coverage of the chosen models fell as low as 66% on unseen designs and 42% outside the range. The interface therefore strikes every interval through
 outside the range.
 
 **Optimization.** Minimize mass and deflection of the 0.7 × 0.6 m panel with deflection at most 2.4 mm, strength index at

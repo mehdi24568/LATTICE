@@ -45,7 +45,7 @@ that accuracy survives contact with measurements?
 
 **What can already be shown**
 
-1. Against its own solver, the best surrogate is off by 0.09%. Against 3D solid elements, that solver is off by 4 to 8% for
+1. Against its own solver, the best surrogate is off by 0.18% in deflection (median of 20 splits). Against 3D solid elements, that solver is off by 4 to 8% for
    panels. Against measured PLA beams, a sound material value still leaves errors that are far larger and partly cancel.
    Surrogate error is the smallest term of the budget, and the one most often reported.
 2. A small model error can be an accident. For the cubic beams the frame is within 3% of the measurement, while a more detailed
@@ -59,7 +59,7 @@ that accuracy survives contact with measurements?
 |---|---|
 | A measurement on the structure the surrogates were trained for | [Test programme](TEST_PROGRAMME.md), stage 1 or 2 |
 | Measured strut sizes of the printed beams, to test whether geometry explains the solid model's error | The data set's author, or new specimens |
-| Repeated splits and seeds | Software only |
+| Repeated splits for the aluminium study, as done for the [composite one](BENCHMARK.md#1-against-the-frame-solver-synthetic) | Software only |
 | A second solver | Software only |
 
 Points 1 to 4 suit a preprint. A journal article should wait for the panel test. Suitable venues are journals on engineering

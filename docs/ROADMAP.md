@@ -20,7 +20,7 @@ planned is implemented. Day counts start when work resumes and are targets, not 
 
 | When | Item | Done when |
 |---|---|---|
-| 30 days | Repeated splits and seeds | Every ranking is published with its spread |
+| 30 days | Repeated splits for the aluminium study; done for the composite one | Every ranking is published with its spread |
 | 30 days | Python dependencies locked with checksums | Setup refuses a changed package |
 | 30 days | Source for the assumed material values | Every value has a primary source, or is removed |
 | 60 days | Comparison with CalculiX | The sample panel is reproduced for all four lattices, with the differences published |

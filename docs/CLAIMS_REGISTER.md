@@ -39,12 +39,12 @@ section on the demo study, which uses `568f09bc97a4`. Another processor or libra
 
 | ID | Claim | Level | Evidence | Limits |
 |---|---|---|---|---|
-| M1 | Best deflection model: 0.65% mean error on unseen designs, 3.6% outside the range | Measured | workflow | 49 and 60 designs, one split, untuned models |
+| M1 | Best deflection model: 0.65% mean error on unseen designs, 3.6% outside the range | Measured | workflow | 49 and 60 designs, untuned models. **One split:** in the demo study such a figure proved too good (D2). |
 | M2 | With 15 training designs, plate theory cuts compliance error from 8.7% to 1.0% | Measured | workflow, learning curve | Compliance only. For deflection at full data size the plain Gaussian process is better. |
 | M3 | Tree models: 15 to 23% deflection error, 54 to 68% outside the range | Measured | workflow | Untuned, 177 training designs. Not a general statement about tree models. |
 | M4 | No cell-count pair is shared between splits | Tested | `test_splits_do_not_share_cell_counts` | |
 | M5 | Test and out-of-range scores never influence model choice | Tested for training data; by design for selection | `test_models_only_see_training_data`, `ml.py` | |
-| M6 | Nominal 90% intervals of the chosen models cover 94 to 100% of unseen designs | Measured | [VALIDATION.md](VALIDATION.md#4-intervals) | 49 designs. Mass, which plate theory gives exactly, is left out. |
+| M6 | Nominal 90% intervals of the chosen models cover 94 to 100% of unseen designs | Measured | [VALIDATION.md](VALIDATION.md#4-intervals) | 49 designs, one split. Does not hold in general: see D11. Mass, which plate theory gives exactly, is left out. |
 | M7 | Outside the training range, coverage falls to 50% for buckling | Measured | same | 60 designs |
 
 ## Optimization
@@ -64,14 +64,17 @@ Evidence: [VALIDATION.md](VALIDATION.md#6-composite-study-of-the-guided-demo) an
 | ID | Claim | Level | Evidence | Limits |
 |---|---|---|---|---|
 | D1 | Shipped results equal what the current solver gives | Tested, tolerance 1e-6 | `test_shipped_numbers_are_what_the_solver_gives_now` | The start design, every sixth candidate and four dataset rows are solved again |
-| D2 | Best deflection model: 0.09% mean error on unseen designs, 2.3% outside the range | Measured | model_comparison.csv | 49 and 60 designs, one split, untuned models |
-| D3 | With 15 training designs, plate theory cuts compliance error from 17% to 0.55% | Measured | learning curve | Compliance only |
+| D2 | Best deflection model, plate theory + Gaussian process: 0.18% error on unseen designs, 2.9% outside the range | Measured | repeated_splits.csv | Medians of 20 splits; the middle 80% span 0.12 to 0.47% and 2.4 to 3.3%. Corrected: 0.09% was claimed from one split, and none of the 20 is that good. Untuned models. |
+| D3 | With 15 training designs, plate theory cuts compliance error from 12% to 0.63% | Measured | repeated_splits.csv | Medians of 20 splits, better in all of them. Compliance only. Corrected from 17% and 0.55%, one split. |
 | D4 | All 24 candidates held every limit when solved by the frame model | Measured | pareto_candidates.csv | One search, one seed |
 | D5 | The front covers 1.13 times the objective area of 60 sampled designs | Measured | optimization record | Not an equal-cost comparison: the surrogate was trained on 177 simulations |
 | D6 | The lightest design holds in 47% of varied copies, two heavier ones in 100% | Measured | robustness records | 60 copies each. The scatter values are assumptions. |
 | D7 | A prediction takes about 24 ms, a frame solution about 590 ms | Measured | optimization record | One computer. Most of the 24 ms computes the exact strut area. |
 | D8 | The demo never changes the user's workspace, apart from *Copy to my workspace* | Tested | `test_user_workspace_is_untouched_by_starting_using_and_resetting` | |
 | D9 | The demo works without a network | Tested | `test_whole_demo_runs_without_a_network` | After setup. The test blocks every connection of the service that leaves the computer. |
+| D10 | The best model depends on the split for buckling (neural network 13, plate theory + GP 6, GP 1 of 20) and strength (GP 12, neural network 8) | Measured | repeated_splits.csv | Replaces the claim that plate theory + GP is best for buckling. The splits share the same 300 designs. |
+| D11 | Nominal 90% intervals of the chosen models covered as few as 66% of unseen designs and 42% of designs outside the range | Measured | repeated_splits_runs.csv | Lowest of 20 splits and five outputs. Medians on unseen designs are 83 to 93%. |
+| D12 | Plate theory + GP beats the plain Gaussian process for deflection, compliance and frequency in all 20 splits | Measured | repeated_splits_runs.csv | One lattice, laminate and load. In the aluminium study it does not hold for deflection. |
 
 ## Comparison with experiments
 
@@ -102,6 +105,6 @@ Evidence: [EXPERIMENTAL_VALIDATION.md](EXPERIMENTAL_VALIDATION.md) and `python -
 - That a design is safe, certified or ready to manufacture
 - That an optimized design is the global optimum
 - That the uncertainty intervals hold outside the training range
-- That the model ranking applies to other problems
+- That the model ranking applies to other problems, or that one split is enough to establish it
 - That material values are suitable for design. Some are assumed; see [METHODS.md](METHODS.md#3-materials).
 - That GPU training works

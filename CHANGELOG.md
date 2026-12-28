@@ -13,6 +13,8 @@ The solver has its own version, currently `frame-1.0.0`, which is part of every 
 - Design revisions, lineage of results, backup and restore
 - Commands `validate`, `backup` and `restore`; `scripts/sbom.py` lists dependencies, licences and known vulnerabilities
 - Setup tries again when a download is interrupted
+- Model comparison repeated over 20 data splits. **Corrected:** the best deflection error is 0.18%, not 0.09%, and no model is
+  reliably best for buckling or strength
 - Capability audit, model benchmark on measured data, test programme, deployment review and research plan
 
 The panel solver gives the same results as before and keeps its version, `frame-1.0.0`.

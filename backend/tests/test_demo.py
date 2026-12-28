@@ -212,3 +212,28 @@ def test_published_tables_match_the_study():
     for name, rows in mod.tables().items():
         with open(folder / name, newline="", encoding="utf-8") as f:
             assert list(csv.reader(f)) == [[str(v) for v in r] for r in rows], name
+
+
+def test_repeated_splits_are_complete_and_repeatable():
+    """Every planned run is in the table, the summary follows from the runs, and one split gives the same numbers today."""
+    folder = BUNDLE.parents[1] / "benchmarks"
+    spec = importlib.util.spec_from_file_location("repeated_splits", folder / "repeated_splits.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    with open(folder / "repeated_splits_runs.csv", newline="", encoding="utf-8") as f:
+        head, *rows = csv.reader(f)
+    assert head == mod.HEAD
+    seeds = lambda kind, col: {int(r[col]) for r in rows if r[0] == kind}
+    assert seeds("splits", 1) == seeds("scarce", 1) == set(mod.SPLITS) and seeds("training", 2) == set(mod.TRAINING)
+    cells = {(r[3], r[4]) for r in rows if r[0] == "splits"}
+    assert len(cells) == 62 and sum(r[0] == "splits" for r in rows) == 62 * len(mod.SPLITS)
+    with open(folder / "repeated_splits.csv", newline="", encoding="utf-8") as f:
+        stored = list(csv.reader(f))
+    fresh = mod.summary(rows)
+    assert stored[0] == fresh[0] and len(stored) == len(fresh)
+    for a, b in zip(stored[1:], fresh[1:]):
+        assert a[:4] == [str(v) for v in b[:4]]
+        assert all((x == "") == (y is None) and (y is None or float(x) == pytest.approx(y, rel=1e-4, abs=1e-15)) for x, y in zip(a[4:], b[4:])), a
+    kept = {(r[3], r[4]): r for r in rows if r[0] == "splits" and int(r[1]) == mod.SPLITS[0]}
+    for r in mod.run("splits", mod.SPLITS[0], mod.SPLITS[0], ["ridge", "plate"]):
+        assert [float(v) for v in kept[r[3], r[4]][6:]] == pytest.approx(r[6:], rel=1e-4, abs=1e-15)

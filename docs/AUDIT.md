@@ -40,11 +40,11 @@ State of every part of LATTICE on 28 December 2026, judged from the code and its
 | Part | Class | Evidence | What is missing |
 |---|---|---|---|
 | Dataset generation and grouped splits | A | Leakage tests | One lattice, one material and one load per dataset; simply supported only |
-| Gaussian process, with and without plate theory | B | Best on unseen designs in two synthetic studies | One split and one seed per study. Scores measure agreement with the frame model. |
-| Ridge and neural network | B | Same | Same, and untuned |
+| Gaussian process, with and without plate theory | B | With plate theory, lowest median error for deflection, compliance and frequency over [20 splits](BENCHMARK.md#1-against-the-frame-solver-synthetic) of the composite study | Not reliably best for buckling and strength. The aluminium study has one split. Scores measure agreement with the frame model. |
+| Ridge and neural network | B | Same 20 splits; the neural network is best for buckling in 13 | Untuned. The neural network depends on its random seed. |
 | Tree models | B | Same; clearly the weakest | Cannot extrapolate |
 | Physics-informed network | D | 0.22% median error against the exact plate solution | **Gives no accuracy advantage.** The problem has an exact formula. |
-| Conformal intervals | B | Coverage is measured on test designs | Cover the surrogate's error only, not model error or manufacturing scatter. Unreliable outside the range (as low as 50%). |
+| Conformal intervals | B | Coverage is measured on test designs | Cover the surrogate's error only, not model error or manufacturing scatter. Single splits fell to 66% on unseen designs and 42% outside the range. |
 | Training-range warning | A | Tested | |
 
 ## Decisions and output

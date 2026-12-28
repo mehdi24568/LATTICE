@@ -105,21 +105,23 @@ manufacturing data.
 
 ### Which model predicts best
 
-Mean relative error of the deflection against the solver:
+Mean relative error of the deflection against the solver. Each value is the median of 20 different data splits, with the
+range that holds the middle 80% of them:
 
 | Model | Unseen designs | Outside the training range |
 |---|---|---|
-| Plate theory corrected by a Gaussian process | **0.09%** | **2.3%** |
-| Physics-informed network corrected by a Gaussian process | 0.10% | 2.5% |
-| Gaussian process | 0.44% | 11% |
-| Quadratic ridge | 1.9% | 4.7% |
-| Neural network | 2.2% | 12% |
-| Plate theory alone | 3.8% | 5.1% |
-| Physics-informed network alone | 3.9% | 5.1% |
-| Tree ensembles (lowest of five) | 15% | 48% |
+| Plate theory corrected by a Gaussian process | 0.18% (0.12 to 0.47) | 2.9% (2.4 to 3.3) |
+| Physics-informed network corrected by a Gaussian process | 0.20% (0.11 to 0.45) | 3.0% (2.5 to 3.5) |
+| Gaussian process | 0.60% (0.35 to 0.87) | 7.7% (3.8 to 11) |
+| Neural network | 1.7% (1.3 to 2.2) | 10% (8.2 to 13) |
+| Quadratic ridge | 1.9% (1.4 to 2.3) | 4.5% (3.8 to 5.1) |
+| Plate theory alone | 3.9% (3.4 to 4.7) | 5.1% |
+| Physics-informed network alone | 4.0% (3.5 to 4.8) | 5.1% |
+| Tree ensembles (lowest of five) | 18% (15 to 21) | 52% (50 to 54) |
 
-49 unseen designs, 60 outside the range, one split, untuned models. All six outputs are in
-[benchmarks](benchmarks/README.md).
+The first two are too close to separate. For buckling, the neural network was the most accurate in 13 of 20 splits and the
+corrected plate theory in 6. Models are untuned. An earlier version of this page gave 0.09% from a single split; none of
+the 20 was that good. Details are in the [benchmark](docs/BENCHMARK.md#1-against-the-frame-solver-synthetic).
 
 ### What else was measured
 
@@ -128,9 +130,9 @@ Mean relative error of the deflection against the solver:
 | Is the solver right? | 26 of 26 numerical benchmarks pass. All four lattices converge to plate theory within 0.13%. |
 | Does the physics-informed network work? | Yes. Without simulation data it matches the exact plate solution to 0.22% (median) and 1.54% (worst). |
 | Is it better than conventional methods? | **No.** This plate problem has an exact formula, which is the practical choice. The network demonstrates the method. |
-| Does physics help the other models? | Most when data is scarce. With 15 training designs it cuts compliance error from 17% to 0.55%. |
-| Do the rankings generalize? | Not fully. In a second study with aluminium orthogrids, the plain Gaussian process predicts deflection best. |
-| Do uncertainty intervals always hold? | No. In that second study, nominal 90% intervals caught only 50% of buckling results outside the training range. |
+| Does physics help the other models? | Most when data is scarce. With 15 training designs it cuts compliance error from 12% to 0.63% (medians of 20 splits). |
+| Do the rankings generalize? | Not fully. The best model for buckling and strength changes with the data split. In a second study with aluminium orthogrids, the plain Gaussian process predicts deflection best. |
+| Do uncertainty intervals always hold? | No. Nominal 90% intervals of the chosen models caught as few as 66% of deflections on unseen designs, and 42% of buckling results outside the training range. |
 
 Every statement is traced to its evidence in the [claims register](docs/CLAIMS_REGISTER.md).
 
@@ -235,7 +237,7 @@ document has the diagram, data schema and security design.
 
 ## Tests
 
-93 automated tests cover the mechanics, data leakage, calibration, network derivatives, optimization, the import and
+94 automated tests cover the mechanics, data leakage, calibration, network derivatives, optimization, the import and
 comparison of measurements, the HTTP interface, the guided demo and the real desktop window. They take about five minutes.
 
 ```powershell
