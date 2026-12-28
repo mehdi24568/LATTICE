@@ -93,7 +93,7 @@ Evidence: [EXPERIMENTAL_VALIDATION.md](EXPERIMENTAL_VALIDATION.md) and `python -
 | A2 | The page has no Node.js access and only two actions outside the sandbox | Tested | `test_desktop_shell` | |
 | A3 | The AI analyst shows only claims whose numbers match stored values | Tested | `test_analyst_accepts_only_checkable_claims` | Numbers only. A small model was observed making up comparisons around correct numbers. |
 | A4 | The full sample study takes about six minutes | Measured | workflow, 385 s | Intel i5-1135G7, no graphics card, other programs running |
-| A5 | A fresh clone can be set up and run with the documented commands | Observed | `LATTICE.cmd demo` in a fresh clone, then all tests and the quick study, 28 December 2026 | On the development computer with an empty home folder and empty download caches. Setup, tests and benchmarks also passed on a [new GitHub machine](https://github.com/mehdi24568/LATTICE/actions/runs/52238525141). Python and Node.js were already installed on both. |
+| A5 | A fresh clone can be set up and run with the documented commands | Observed | `LATTICE.cmd demo` in a fresh clone, then all tests and the quick study, 28 December 2026 | On the development computer with an empty home folder and empty download caches. Setup, tests and benchmarks also passed on a [new GitHub machine](https://github.com/mehdi24568/LATTICE/actions/runs/52238525141). Python and Node.js were already installed on both. Repeated the same day with the Validation Lab included: setup in 14 minutes, all 93 tests passed. That version has not run on a GitHub machine yet. |
 
 ## Claims LATTICE does not make
 

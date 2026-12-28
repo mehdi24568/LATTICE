@@ -63,7 +63,8 @@ Download or clone this repository, open PowerShell in its folder, and run:
 .\LATTICE.cmd demo
 ```
 
-The first run offers to set everything up, which takes about ten minutes. After that the demo opens in seconds and needs
+The first run offers to set everything up, which takes 7 to 15 minutes, depending on
+the connection. After that the demo opens in seconds and needs
 no internet connection, account or AI model. Details and fixes are in [INSTALL.md](docs/INSTALL.md).
 
 **The task:** a 700 x 600 mm carbon-fibre lattice panel carries 5 kPa, about 214 kg. It may bend 2.4 mm at most. The

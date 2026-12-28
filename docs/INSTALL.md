@@ -27,7 +27,7 @@ powershell -ExecutionPolicy Bypass -File scripts\setup.ps1
 The script creates `%USERPROFILE%\.lattice\venv`, installs the Python packages, builds the interface and downloads the
 Electron runtime from its official GitHub releases (about 150 MB, checksum verified). Apart from
 Python and Node.js, it installs nothing system-wide.
-The first run takes about ten minutes, depending on the connection. The window needs up to half a minute the first time it
+The first run takes 7 to 15 minutes, depending on the connection. The window needs up to half a minute the first time it
 opens, and a few seconds after that.
 
 - `-NoOptional` skips STEP export, the 3D solid check, XGBoost and the test tools. The Settings page lists what is
