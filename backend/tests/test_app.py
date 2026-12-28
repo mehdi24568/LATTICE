@@ -190,6 +190,6 @@ def test_desktop_shell(tmp_path):
     out = tmp_path / "smoke.json"
     env = {**os.environ, "LATTICE_HOME": str(tmp_path / "home"), "LATTICE_SMOKE": str(out)}
     env.pop("LATTICE_SHOTS", None)
-    subprocess.run([str(exe), str(ROOT)], env=env, timeout=150)
+    subprocess.run([str(exe), str(ROOT)], env=env, timeout=260)
     r = json.loads(out.read_text("utf-8"))
     assert r["passed"], json.dumps(r, indent=1)

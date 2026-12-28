@@ -71,7 +71,7 @@ class Store:
         p.mkdir(parents=True, exist_ok=True)
         return p
 
-    def put(self, kind, name, summary, project=None, refs=None, body=None, rid=None):
+    def put(self, kind, name, summary, project=None, refs=None, body=None, rid=None, created=None):
         assert kind in KINDS
         rid = rid or self.new_id(kind)
         if body is not None:
@@ -81,7 +81,7 @@ class Store:
         with self._lock:
             self.db.execute("INSERT INTO records VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET "
                             "name=excluded.name, summary=excluded.summary, refs=excluded.refs",
-                            (rid, kind, project, name, time.time(), json.dumps(refs or {}),
+                            (rid, kind, project, name, created or time.time(), json.dumps(refs or {}),
                              json.dumps(clean(summary))))
             self.db.commit()
         return rid
@@ -193,8 +193,8 @@ class Jobs:
             log.info(json.dumps({"event": "job_end", "job": jid, "status": state,
                                  "seconds": round(time.perf_counter() - t, 3)}))
 
-    def stop(self):
+    def stop(self, timeout=20):
         for f in self.flags.values():
             f.set()
         self.q.put(None)
-        self.thread.join(timeout=20)
+        self.thread.join(timeout=timeout)

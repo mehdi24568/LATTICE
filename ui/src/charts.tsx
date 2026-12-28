@@ -60,16 +60,19 @@ function Axes({ x, y, W, H, L, B, T, xl, yl }: { x: Scale; y: Scale; W: number; 
 
 export type Point = { x: number; y: number; id?: string; tip?: ReactNode; lo?: number | null; hi?: number | null };
 export type Series = { name: string; color: string; points: Point[]; ring?: boolean };
-export function Scatter({ series, xl, yl, log = false, identity, zero, height = 300, onPick, active }: {
-  series: Series[]; xl: string; yl: string; log?: boolean; identity?: boolean; zero?: boolean; height?: number; onPick?(id: string): void; active?: string }) {
+export type Pick = { id: string; label: string; color: string };
+export function Scatter({ series, xl, yl, log = false, identity, zero, height = 300, onPick, active, picks = [], limit, extent = [] }: {
+  series: Series[]; xl: string; yl: string; log?: boolean; identity?: boolean; zero?: boolean; height?: number; onPick?(id: string): void; active?: string;
+  picks?: Pick[]; limit?: { y: number; label: string }; extent?: Point[] }) { // extent: points that only set the axis range
   const [ref, W] = useWidth(), [tip, setTip] = useState<Tip>(null), L = 60, B = 40, T = 26, H = height;
-  const all = series.flatMap((s) => s.points), xs = all.map((p) => p.x), ys = all.map((p) => p.y);
+  const all = [...series.flatMap((s) => s.points), ...extent], xs = all.map((p) => p.x), ys = all.map((p) => p.y);
   const both = identity ? [...xs, ...ys] : null;
   const x = scale(both ?? xs, L, W - 14, log), y = scale(both ?? (zero ? [...ys, 0] : ys), H - B, T, log);
   return <div className="chart" ref={ref}>
     {series.length > 1 && <Legend items={series} />}
     <svg width={W} height={H} onMouseLeave={() => setTip(null)}>
       <Axes {...{ x, y, W, H, L, B, T, xl, yl }} />
+      {limit && <><rect x={L} y={T} width={Math.max(0, W - 10 - L)} height={Math.max(0, y(limit.y) - T)} fill="#f9e9e3" opacity={0.75} /><line x1={L} x2={W - 10} y1={y(limit.y)} y2={y(limit.y)} stroke="#a03622" strokeWidth={1.5} /><text x={W - 16} y={y(limit.y) - 7} textAnchor="end">{limit.label}</text></>}
       {both && all.length > 0 && <line className="ref" x1={x(Math.min(...both))} y1={y(Math.min(...both))} x2={x(Math.max(...both))} y2={y(Math.max(...both))} />}
       {zero && <line className="ref" x1={L} x2={W - 10} y1={y(0)} y2={y(0)} />}
       {series.map((s) => <g key={s.name}>{s.points.map((p, i) => {
@@ -80,12 +83,13 @@ export function Scatter({ series, xl, yl, log = false, identity, zero, height = 
             onMouseEnter={() => setTip({ x: x(p.x), y: y(p.y), body: <><b>{s.name}{p.id ? ` ${p.id}` : ""}</b>{p.tip ?? <span>{num(p.x, 4)}, {num(p.y, 4)}</span>}</> })}
             onClick={() => onPick && p.id && onPick(p.id)} /></g>;
       })}</g>)}
+      {picks.map((k) => { const p = series.flatMap((s) => s.points).find((q) => q.id === k.id); return p && <g key={k.label} pointerEvents="none"><circle cx={x(p.x)} cy={y(p.y)} r={11} fill={k.color} stroke="var(--card)" strokeWidth={2} /><text x={x(p.x)} y={y(p.y) + 4} textAnchor="middle" style={{ fill: "#fff", fontWeight: 600 }}>{k.label}</text></g>; })}
     </svg><TipBox tip={tip} w={W} /></div>;
 }
 
 export type Line = { name: string; color: string; y: (number | null)[]; dash?: boolean; band?: [number | null, number | null][]; dots?: boolean };
-export function Lines({ x: xv, lines, xl, yl, logX, logY, height = 280, shade, shadeLabel }: {
-  x: number[]; lines: Line[]; xl: string; yl: string; logX?: boolean; logY?: boolean; height?: number; shade?: [number, number]; shadeLabel?: string }) {
+export function Lines({ x: xv, lines, xl, yl, logX, logY, height = 280, shade, shadeLabel, mark }: {
+  x: number[]; lines: Line[]; xl: string; yl: string; logX?: boolean; logY?: boolean; height?: number; shade?: [number, number]; shadeLabel?: string; mark?: number }) {
   const [ref, W] = useWidth(), [at, setAt] = useState<number | null>(null), L = 60, B = 40, T = 26, H = height;
   const ys = lines.flatMap((l) => [...l.y, ...(l.band?.flat() ?? [])]).filter((v): v is number => v !== null);
   const x = scale(xv, L, W - 14, logX, 0.02), y = scale(ys, H - B, T, logY);
@@ -103,6 +107,7 @@ export function Lines({ x: xv, lines, xl, yl, logX, logY, height = 280, shade, s
         {l.band && l.band.every(([a, b]) => ok(a) && ok(b)) && <path fill={l.color} fillOpacity={0.16} d={"M" + l.band.map(([, b], i) => `${x(xv[i])} ${y(b!)}`).join("L") + "L" + l.band.map(([a], i) => `${x(xv[i])} ${y(a!)}`).reverse().join("L") + "Z"} />}
         <path d={path(l.y)} fill="none" stroke={l.color} strokeWidth={2} strokeDasharray={l.dash ? "5 4" : undefined} strokeLinejoin="round" />
         {l.dots && l.y.map((v, i) => ok(v) && <circle key={i} cx={x(xv[i])} cy={y(v)} r={4} fill={l.color} stroke="var(--card)" />)}</g>)}
+      {mark !== undefined && <><line x1={x(mark)} x2={x(mark)} y1={T} y2={H - B} stroke="#23302f" strokeWidth={1.5} /><path d={`M${x(mark) - 6} ${T - 2}h12l-6 8z`} fill="#23302f" /></>}
       {at !== null && xv[at] !== undefined && <line className="cross" x1={x(xv[at])} x2={x(xv[at])} y1={T} y2={H - B} />}
     </svg>
     <TipBox w={W} tip={at === null || xv[at] === undefined ? null : { x: x(xv[at]), y: 40, body: <><b>{xl}: {num(xv[at], 4)}</b>{lines.map((l) => <span key={l.name}><i style={{ background: l.color }} />{l.name}: {num(l.y[at], 4)}</span>)}</> }} /></div>;

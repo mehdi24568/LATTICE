@@ -343,7 +343,7 @@ class Services:
              "models": sorted({s["record"] for s in (sel or {}).values()})}, r)
         return {"id": rid}
 
-    def _candidate(self, oid, cid):
+    def candidate(self, oid, cid):
         r = self.store.get(oid, "optimization", body=True)["body"]
         for c in r["candidates"]:
             if c["id"] == cid:
@@ -351,7 +351,7 @@ class Services:
         raise NotFound(cid)
 
     def robustness(self, oid, cid, project=None, samples=60, progress=lambda *a: None, cancelled=lambda: False):
-        r, c = self._candidate(oid, cid)
+        r, c = self.candidate(oid, cid)
         cfg = optimize.OptimizeConfig(**{**r["config"], "objectives": tuple(r["config"]["objectives"])})
         res = optimize.robustness(c["design"], r["topology"], r["material"], r["pressure"], cfg, samples,
                                   progress=progress, cancelled=cancelled)

@@ -3,8 +3,8 @@ import { api, axis, Button, disp, download, Empty, JobBar, LABEL, Num, num, Pane
 import { Bars, C, FieldMap, Hist, Lines, Matrix, Scatter } from "./charts";
 import { Viewer, type Overlay } from "./viewer";
 
-const OUT = ["mass", "deflection", "compliance", "strength_index", "frequency", "buckling_load"];
-const FAMILY: Dict<[string, string]> = { trees: [C.brass, "Tree ensembles"], linear: [C.indigo, "Smooth statistical models"], neural: [C.indigo, "Smooth statistical models"], kernel: [C.indigo, "Smooth statistical models"], physics: [C.rust, "Physics only, nothing fitted"], hybrid: [C.teal, "Physics prior + GP"] };
+export const OUT = ["mass", "deflection", "compliance", "strength_index", "frequency", "buckling_load"];
+export const FAMILY: Dict<[string, string]> = { trees: [C.brass, "Tree ensembles"], linear: [C.indigo, "Smooth statistical models"], neural: [C.indigo, "Smooth statistical models"], kernel: [C.indigo, "Smooth statistical models"], physics: [C.rust, "Physics only, nothing fitted"], hybrid: [C.teal, "Physics prior + GP"] };
 const topo = (m: Dict): [string, string][] => Object.entries(m.topologies as Dict<string>).map(([k]) => [k, { orthogrid: "Orthogrid", diagrid: "Diagrid", trigrid: "Triangular grid", xgrid: "X-braced grid" }[k] ?? k]);
 
 /* ================================================================ Overview */
@@ -68,7 +68,7 @@ export function GeometryStudio() {
     </div>
     <div className="main">
       <Panel title={project ? project.name : "Unsaved design"} note={dirty ? "Changed since last save" : undefined} actions={<Button kind="primary" onClick={saveProject}>Save project</Button>}>
-        {error ? <div className="viewer-error static" role="alert">This geometry cannot be built. {error}</div> : <Viewer geometry={g} height={440} />}
+        {error ? <div className="viewer-error static" role="alert">This geometry cannot be built. {error}</div> : <Viewer geometry={g} height={440} laminate={m?.kind === "laminate"} />}
         {p && !error && <><div className="stats"><Stat label="Mass" value={show("mass", p.mass_kg)} sub="joints counted once" /><Stat label="Solid fraction" value={pct(p.relative_density, 1)} /><Stat label="Strut spacing" value={`${num(p.clearance_m * 1e3)} mm`} sub="between centre lines" />
           <Stat label="Diagonal angle" value={p.diagonal_angle_deg === null ? "none" : `${num(p.diagonal_angle_deg)} deg`} /><Stat label="Struts / joints" value={`${p.struts} / ${p.nodes}`} sub={p.connected_components === 1 ? "all connected" : `${p.connected_components} separate parts`} /></div><Warn items={p.warnings} /></>}
       </Panel>
@@ -106,19 +106,22 @@ function AddMaterial({ done }: { done(id: string): void }) {
 }
 
 /* ================================================================ Simulation */
+/** Turns one stored calculation into a coloured 3D view. */
+export function overlayOf(b: Dict | undefined, view: string): Overlay | null {
+  const f = b?.fields, g: Geometry | undefined = b?.config.geometry;
+  if (!f || !g) return null;
+  const size = 0.12 * Math.max(g.length, g.width), base = { nodes: f.nodes, elements: f.elements }, mx = Math.max(...f.uz.map(Math.abs)) || 1, w = f.uz.map((v: number) => v / mx);
+  if (view === "deflection") return { ...base, height: w, exaggeration: size, color: f.uz.map((v: number) => -v * 1e3), label: `Downward displacement, drawn ${num(size / mx, 2)} x`, lo: 0, hi: mx * 1e3, unit: "mm" };
+  if (view === "strength") return { ...base, height: w, exaggeration: 0, color: f.strength_index, perElement: true, label: `Strength index (${b!.strength_criterion})`, lo: 0, hi: Math.max(...f.strength_index) };
+  const s = view === "buckling" ? f.buckling : f.modes[+view.slice(4)];
+  return s && { ...base, height: s, exaggeration: size, color: s, label: view === "buckling" ? "Out-of-plane buckling shape, normalized" : `Mode ${+view.slice(4) + 1}, ${num(b!.frequencies_hz[+view.slice(4)], 4)} Hz, normalized`, lo: -1, hi: 1, diverging: true };
+}
 export function SimulationLab() {
   const { design, setDesign, project, refresh, meta, pick, jobs } = useApp();
   const r = useCurrent("simulation"), [view, setView] = useState("deflection"), [study, setStudy] = useState<Dict[] | null>(null);
   const b = r?.body, f = b?.fields, g: Geometry | undefined = b?.config.geometry;
   useEffect(() => setStudy(null), [r?.id]);
-  const overlay = useMemo<Overlay | null>(() => {
-    if (!f || !g) return null;
-    const size = 0.12 * Math.max(g.length, g.width), base = { nodes: f.nodes, elements: f.elements }, mx = Math.max(...f.uz.map(Math.abs)) || 1, w = f.uz.map((v: number) => v / mx);
-    if (view === "deflection") return { ...base, height: w, exaggeration: size, color: f.uz.map((v: number) => -v * 1e3), label: `Downward displacement, drawn ${num(size / mx, 2)} x`, lo: 0, hi: mx * 1e3, unit: "mm" };
-    if (view === "strength") return { ...base, height: w, exaggeration: 0, color: f.strength_index, perElement: true, label: `Strength index (${b!.strength_criterion})`, lo: 0, hi: Math.max(...f.strength_index) };
-    const s = view === "buckling" ? f.buckling : f.modes[+view.slice(4)];
-    return s && { ...base, height: s, exaggeration: size, color: s, label: view === "buckling" ? "Out-of-plane buckling shape, normalized" : `Mode ${+view.slice(4) + 1}, ${num(b!.frequencies_hz[+view.slice(4)], 4)} Hz, normalized`, lo: -1, hi: 1, diverging: true };
-  }, [r, view]); // eslint-disable-line react-hooks/exhaustive-deps
+  const overlay = useMemo(() => overlayOf(b, view), [r, view]); // eslint-disable-line react-hooks/exhaustive-deps
   const solid = jobs.find((j) => j.kind === "solid" && j.status === "done")?.result;
   return <div className="split"><div className="side">
     <Panel title="Load case" note={`Uses the current ${design.geometry.topology} design, ${design.geometry.nx} x ${design.geometry.ny} cells.`}>
@@ -238,7 +241,7 @@ export function SurrogateLab() {
         {curve ? <Curve r={curve} name={(m) => spec(m).name} /> : <Empty title="Not measured yet">Takes about a minute.</Empty>}</Panel></>}</div></div>;
 }
 const histogram = (v: number[]) => { const lo = Math.min(...v), hi = Math.max(...v), n = 14, w = (hi - lo) / n || 1, counts = Array(n).fill(0); v.forEach((x) => counts[Math.min(n - 1, Math.floor((x - lo) / w))]++); return { counts, edges: Array.from({ length: n + 1 }, (_, i) => lo + i * w) }; };
-function Curve({ r, name }: { r: Rec; name(m: string): string }) {
+export function Curve({ r, name }: { r: Rec; name(m: string): string }) {
   const rows: Dict[] = r.body!.rows, x = [...new Set(rows.map((q) => q.n as number))].sort((a, b) => a - b), pal: Dict<[string, boolean]> = { gradient_boosting: [C.brass, false], mlp: [C.indigo, true], gp: [C.indigo, false], pinn: [C.rust, false], plate_gp: [C.teal, true], pinn_gp: [C.teal, false] };
   return <Lines logX logY x={x} xl="Training designs" yl={`${LABEL[r.summary.target]}: relative error (%)`} lines={r.summary.models.map((m: string) => ({ name: name(m), color: pal[m]?.[0] ?? C.grey, dash: pal[m]?.[1], dots: true, y: x.map((n) => { const q = rows.find((z) => z.model === m && z.n === n); return q ? 100 * q.test_mape : null; }) }))} />;
 }
@@ -305,7 +308,7 @@ export function OptimizationLab() {
           : <Empty title="No feasible design found">Every candidate broke a constraint when solved with the frame model. Relax a limit or widen the dataset ranges.</Empty>}
         <div className="stats"><Stat label="Pareto candidates" value={pf.length} /><Stat label="Rejected by frame check" value={b.rejected_by_frame} sub={`of ${b.candidates.length} candidates`} /><Stat label="Evaluations" value={b.evaluations.surrogate || b.evaluations.frame} sub={b.evaluations.surrogate ? `surrogate, then ${b.evaluations.frame} frame solves` : "frame solves"} />{b.hypervolume && <Stat label="Dominated area" value={`${num(b.hypervolume.optimized / (b.hypervolume.baseline || NaN))} x`} sub="relative to plain sampling" />}<Stat label="Search time" value={secs(b.search_seconds)} sub={`check ${secs(b.verify_seconds)}`} /></div></Panel>
       {cur && <Panel title={`Candidate ${cur.id}`} note={cur.feasible ? "Meets every constraint in the frame model." : "Breaks a constraint in the frame model."} actions={<><Button onClick={() => { setDesign({ ...design, geometry: { topology: b.topology, ...cur.design }, material_id: b.material.id, load: { pressure: b.pressure, support: "simply_supported" } }); go("geometry"); }}>Open in Geometry</Button><Button onClick={() => api(`/optimize/${r!.id}/robustness`, { candidate: cur.id, project: project?.id })}>Test robustness</Button></>}>
-        <div className="two flat"><Viewer height={300} geometry={{ topology: b.topology, ...cur.design }} /><div><Table head={["Constraint", "Limit", "Frame result", "Margin"]} rows={b.constraints.map((k: Dict) => { const v = cur.outputs[k.output]; return [<span title={k.source}>{LABEL[k.output]}</span>, `${k.sense === "max" ? "at most" : "at least"} ${show(k.output, k.limit)}`, show(k.output, v), pct(k.sense === "max" ? 1 - v / k.limit : v / k.limit - 1, 1)]; })} />
+        <div className="two flat"><Viewer height={300} laminate={b.material.kind === "laminate"} geometry={{ topology: b.topology, ...cur.design }} /><div><Table head={["Constraint", "Limit", "Frame result", "Margin"]} rows={b.constraints.map((k: Dict) => { const v = cur.outputs[k.output]; return [<span title={k.source}>{LABEL[k.output]}</span>, `${k.sense === "max" ? "at most" : "at least"} ${show(k.output, k.limit)}`, show(k.output, v), pct(k.sense === "max" ? 1 - v / k.limit : v / k.limit - 1, 1)]; })} />
           <dl className="kv"><div><dt>Cells</dt><dd>{cur.design.nx} x {cur.design.ny}</dd></div><div><dt>Strut width</dt><dd>{show("strut_width", cur.design.strut_width)}</dd></div><div><dt>Depth</dt><dd>{show("depth", cur.design.depth)}</dd></div><div><dt>Mass</dt><dd>{show("mass", cur.outputs.mass)}</dd></div>{Object.entries(cur.search_values as Dict<number>).map(([k, v]) => <div key={k}><dt>{LABEL[k]}, search against frame</dt><dd>{pct(v / cur.outputs[k] - 1, 3)}</dd></div>)}</dl></div></div>
         {robBody?.body && <Robust b={robBody.body} />}</Panel>}
       <Panel title="All candidates"><Table active={b.candidates.findIndex((x: Dict) => x.id === cur?.id)} onRow={(i) => setId(b.candidates[i].id)} head={["Id", "Cells", "Strut width", "Depth", ...OUT.map((k) => LABEL[k]), "Status"]} rows={b.candidates.map((x: Dict) => [x.id, `${x.design.nx} x ${x.design.ny}`, show("strut_width", x.design.strut_width, 3), show("depth", x.design.depth, 3), ...OUT.map((k) => show(k, x.outputs[k], 3)), x.pareto ? "Pareto" : x.feasible ? "Dominated" : <b className="bad-text">Infeasible</b>])} /></Panel>

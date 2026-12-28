@@ -71,13 +71,17 @@ ipcMain.handle("lattice:save-pdf", async (e, id) => {
   return r.filePath;
 });
 
-async function writePdf(id, file) {
+async function writePdf(id, target) { // reports are in the user's workspace or in the demo's
   const page = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: false } });
   try {
-    await page.loadFile(path.join(home, "artifacts", id, "report.html"));
-    fs.writeFileSync(file, await page.webContents.printToPDF({ printBackground: true, pageSize: "A4" }));
+    const file = [home, path.join(home, "demo")].map((h) => path.join(h, "artifacts", id, "report.html")).find((p) => fs.existsSync(p));
+    if (!file) throw new Error("That report no longer exists.");
+    await page.loadFile(file);
+    fs.writeFileSync(target, await page.webContents.printToPDF({ printBackground: true, pageSize: "A4" }));
   } finally { page.destroy(); }
 }
+
+const demo = (args) => args.includes("demo"); // LATTICE.cmd demo
 
 async function open() {
   try { origin = await startBackend(); } catch (err) {
@@ -85,22 +89,29 @@ async function open() {
     return app.exit(1);
   }
   session.defaultSession.setPermissionRequestHandler((_w, _p, done) => done(false));
+  const record = !!process.env.LATTICE_RECORD; // draws the same interface to memory, at sizes a small screen cannot show
   win = new BrowserWindow({
+    ...(record ? { frame: false, enableLargerThanScreen: true } : {}),
     width: 1440, height: 940, minWidth: 900, minHeight: 640, title: "LATTICE", backgroundColor: "#f4f0e6", autoHideMenuBar: true, show: !process.env.LATTICE_SMOKE,
-    webPreferences: { preload: path.join(__dirname, "preload.cjs"), contextIsolation: true, nodeIntegration: false, sandbox: true },
+    webPreferences: { preload: path.join(__dirname, "preload.cjs"), contextIsolation: true, nodeIntegration: false, sandbox: true, offscreen: record },
   });
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   win.webContents.on("will-navigate", (e, url) => { if (new URL(url).origin !== origin) e.preventDefault(); });
   win.on("closed", () => { win = null; });
-  if (process.env.LATTICE_SMOKE) win.showInactive(); // hidden windows do not paint, so screenshots would hang
-  await win.loadURL(origin);
-  if (process.env.LATTICE_SMOKE) require(path.join(root, "desktop", "smoke.cjs"))({ win, origin, home, writePdf, app });
+  if (process.env.LATTICE_SMOKE && !record) win.showInactive(); // hidden windows do not paint, so screenshots would hang
+  await win.loadURL(origin + (demo(process.argv) ? "#demo/design" : ""));
+  if (process.env.LATTICE_SMOKE) require(path.join(root, "desktop", process.env.LATTICE_RECORD ? "record.cjs" : "smoke.cjs"))({ win, origin, home, writePdf, app });
 }
 
 app.setPath("userData", process.env.LATTICE_SMOKE ? path.join(home, "shell") : path.join(os.homedir(), ".lattice", "shell"));
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
-  app.on("second-instance", () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+  app.on("second-instance", (_e, args) => {
+    if (!win) return;
+    if (win.isMinimized()) win.restore();
+    win.focus();
+    if (demo(args)) win.webContents.executeJavaScript('location.hash = "demo/design"; 0');
+  });
   app.whenReady().then(open);
   app.on("window-all-closed", () => app.quit());
   app.on("before-quit", (e) => {

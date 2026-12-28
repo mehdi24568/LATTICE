@@ -4,7 +4,10 @@ from __future__ import annotations
 import html
 import time
 
+from . import SOLVER_VERSION, __version__
+from .core.geometry import PanelGeometry
 from .core.panel import OUTPUTS
+from .data import VARIABLES
 from .store import NotFound
 
 VALIDITY = [
@@ -50,11 +53,15 @@ def sections(rec, analyst=None):
     if "project" in rec:
         p = rec["project"]
         S.append(("Project", "User input", [("p", f"{p['name']} ({p['id']}). {p['summary']['description']}")]))
+    if rec.get("chosen"):  # what the reader came for goes first
+        S.append(chosen_section(rec["optimization"]["body"], rec["chosen"]))
+        if "robustness" in rec:
+            S.append(robustness_section(rec["robustness"]))
     if "simulation" in rec:
         s = rec["simulation"]
         b, c = s["body"], s["body"]["config"]
         g, m = c["geometry"], c["material"]
-        S.append(("Design", "User input", [("table", ["Item", "Value"], [
+        S.append(("Starting design" if rec.get("chosen") else "Design", "User input", [("table", ["Item", "Value"], [
             ["Topology", g["topology"]], ["Length x width", f"{g['length']*1e3:.0f} x {g['width']*1e3:.0f} mm"],
             ["Cells", f"{g['nx']} x {g['ny']}"],
             ["Strut width x depth", f"{g['strut_width']*1e3:.2f} x {g['depth']*1e3:.2f} mm"],
@@ -123,20 +130,71 @@ def sections(rec, analyst=None):
              [[c["id"], f"{c['design']['nx']} x {c['design']['ny']}",
                f"{c['design']['strut_width']*1e3:.2f} x {c['design']['depth']*1e3:.2f}",
                *[fmt(k, c["outputs"][k]) for k in OUTPUTS if k != "compliance"]] for c in pf])]))
-    if "robustness" in rec:
-        r = rec["robustness"]["body"]
-        a = r["assumptions"]
-        S.append(("Robustness", "Estimated uncertainty", [("p",
-            f"{rec['robustness']['summary']['candidate']}: {pct(r['feasible_fraction'])} of {r['samples']} frame "
-            f"solutions stayed feasible (95% interval {pct(r['feasible_ci95'][0])} to {pct(r['feasible_ci95'][1])}). "
-            f"Assumed scatter: stiffness {pct(a['stiffness_cv'])}, load {pct(a['load_cv'])}, section "
-            f"{a['tolerance_m']*1e3:.2f} mm ({a['note']}).")]))
+    if "robustness" in rec and not rec.get("chosen"):
+        S.append(robustness_section(rec["robustness"]))
+    S.append(provenance_section(rec))
     S.append(("Three kinds of validity", "Assumptions", [("table", ["Question", "Status"], [list(v) for v in VALIDITY])]))
     if analyst:
         S.append(("Analyst commentary", "AI interpretation", [
             ("p", f"Written by {analyst['source']}. {analyst['summary']}"),
             *[("p", "- " + f["claim"] + " [" + ", ".join(f["evidence"]) + "]") for f in analyst["findings"]]]))
     return S
+
+
+def robustness_section(rec):
+    r, a = rec["body"], rec["body"]["assumptions"]
+    return ("Robustness", "Estimated uncertainty", [("p",
+        f"{rec['summary']['candidate']}: {pct(r['feasible_fraction'])} of {r['samples']} frame "
+        f"solutions stayed feasible (95% interval {pct(r['feasible_ci95'][0])} to {pct(r['feasible_ci95'][1])}). "
+        f"Assumed scatter: stiffness {pct(a['stiffness_cv'])}, load {pct(a['load_cv'])}, section "
+        f"{a['tolerance_m']*1e3:.2f} mm ({a['note']}).")])
+
+
+def chosen_section(b, chosen):
+    """The selected design against every limit, next to the designs it was compared with."""
+    c, g = chosen[0], PanelGeometry(b["topology"], **{k: chosen[0]["design"][k] for k in VARIABLES})
+    use = lambda k, x: x["outputs"][k["output"]] / k["limit"] if k["sense"] == "max" else k["limit"] / x["outputs"][k["output"]]
+    d = c["design"]
+    return ("Selected design", "Calculated", [
+        ("p", f"Candidate {c['id']}: {b['topology']}, {d['nx']} x {d['ny']} cells, struts {d['strut_width']*1e3:.2f} mm wide and "
+              f"{d['depth']*1e3:.2f} mm deep, {b['material']['name']}, {fmt('mass', c['outputs']['mass'])}. "
+              + ("It meets every limit in the frame model." if c["feasible"] else "It breaks a limit in the frame model.")),
+        ("svg", plan_svg(g)),
+        ("table", ["Quantity", "Limit", *[x["id"] for x in chosen]],
+         [["Mass", "minimized" if "mass" in b["config"]["objectives"] else "none", *[fmt("mass", x["outputs"]["mass"]) for x in chosen]],
+          *[[OUTPUTS[k["output"]][1], ("at most " if k["sense"] == "max" else "at least ") + fmt(k["output"], k["limit"]),
+             *[f"{fmt(k['output'], x['outputs'][k['output']])} ({100 * use(k, x):.0f}% of limit used)" for x in chosen]]
+            for k in b["constraints"]]])])
+
+
+def plan_svg(g, W=640):
+    """Plan view of the strut layout, drawn to scale, with the simply supported edges marked."""
+    m, s = 46, (W - 92) / g.length
+    H = g.width * s + 2 * m
+    X, Y = (lambda x: m + x * s), (lambda y: H - m - y * s)
+    lines = "".join(f'<path d="M{X(a[0]):.1f} {Y(a[1]):.1f}L{X(b[0]):.1f} {Y(b[1]):.1f}"/>' for a, b, _ in g.segments_m())
+    n, t = 14, 7  # support triangles just outside each edge
+    tri = lambda x, y, dx, dy: (f'<path d="M{x:.1f} {y:.1f}l{dx*t*1.6 - dy*t:.1f} {dy*t*1.6 - dx*t:.1f}'
+                                f'L{x + dx*t*1.6 + dy*t:.1f} {y + dy*t*1.6 + dx*t:.1f}z"/>')
+    e = g.strut_width * s / 2
+    marks = "".join(tri(X(g.length * (i + .5) / n), Y(0) + e, 0, 1) + tri(X(g.length * (i + .5) / n), Y(g.width) - e, 0, -1)
+                    + tri(X(0) - e, Y(g.width * (i + .5) / n), -1, 0) + tri(X(g.length) + e, Y(g.width * (i + .5) / n), 1, 0)
+                    for i in range(n))
+    return (f'<svg viewBox="0 0 {W} {H:.0f}" role="img" aria-label="Plan view of the selected lattice" style="max-width:560px">'
+            f'<g stroke="#14525c" stroke-width="{max(1.2, g.strut_width * s):.2f}" fill="none">{lines}</g><g fill="#b07a1e">{marks}</g>'
+            f'<text x="{W/2:.0f}" y="{H-8:.0f}" text-anchor="middle">{g.length*1e3:.0f} mm, supported on all four edges</text>'
+            f'<text x="14" y="{H/2:.0f}" text-anchor="middle" transform="rotate(-90 14 {H/2:.0f})">{g.width*1e3:.0f} mm</text></svg>')
+
+
+def provenance_section(rec):
+    rows = []
+    for r in [v for k, v in rec.items() if isinstance(v, dict) and "kind" in v] + list(rec.get("models") or []):
+        p = r["summary"].get("precomputed")
+        rows.append([r["kind"], r["id"], time.strftime("%Y-%m-%d %H:%M", time.localtime(r["created"])),
+                     f"Precomputed and shipped with the demo ({p['computer']}, LATTICE {p['version']})" if p else "Calculated on this computer"])
+    return ("Provenance", "Record keeping", [
+        ("p", f"Written by LATTICE {__version__}, solver {SOLVER_VERSION}. Each result keeps its full configuration under its identifier."),
+        ("table", ["Kind", "Identifier", "Calculated", "Origin"], rows)])
 
 
 def pareto_svg(b, ob, W=640, H=320):
@@ -207,8 +265,13 @@ def to_markdown(title, secs, refs):
     return "\n\n".join(out) + "\n"
 
 
-def build(svc, title, ids, project=None, analyst=None):
+def build(svc, title, ids, project=None, analyst=None, candidates=()):
+    """`candidates`: optimization candidates to describe; the first is the selected design."""
     rec = collect(svc, ids)
+    if candidates:
+        if "optimization" not in rec:
+            raise ValueError("selected candidates need their optimization record")
+        rec["chosen"] = [svc.candidate(ids["optimization"], c)[1] for c in candidates]
     if not rec:
         raise ValueError("choose at least one record to report on")
     secs = sections(rec, analyst)
@@ -217,5 +280,5 @@ def build(svc, title, ids, project=None, analyst=None):
     f = svc.store.folder(rid)
     (f / "report.html").write_text(to_html(title, secs, refs), "utf-8")
     (f / "report.md").write_text(to_markdown(title, secs, refs), "utf-8")
-    svc.store.put("report", title, {"sections": [s[0] for s in secs], "ai": bool(analyst)}, project, ids, rid=rid)
+    svc.store.put("report", title, {"sections": [s[0] for s in secs], "ai": bool(analyst), "candidates": list(candidates)}, project, ids, rid=rid)
     return svc.store.get(rid)

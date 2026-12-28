@@ -9,8 +9,31 @@ export type Overlay = {
   color: number[]; label: string; lo: number; hi: number; diverging?: boolean; unit?: string; perElement?: boolean; exaggeration: number;
 };
 
+export type Motion = "grow" | "vibrate";
+const still = () => matchMedia("(prefers-reduced-motion:reduce)").matches;
+
+/** Load arrows on the top face and support symbols under the edges, sized with the panel. */
+function symbols(g: Geometry, support: string) {
+  const s = Math.max(g.length, g.width), out = new THREE.Group(), at = new THREE.Matrix4();
+  const add = (shape: THREE.BufferGeometry, color: string, places: [number, number, number][]) => {
+    const m = new THREE.InstancedMesh(shape, new THREE.MeshStandardMaterial({ color, roughness: 0.7 }), places.length);
+    places.forEach((p, i) => m.setMatrixAt(i, at.makeTranslation(...p)));
+    out.add(m);
+  };
+  const top = g.depth / 2, L = s * 0.13, head = s * 0.034, arrows: [number, number][] = [];
+  for (let i = 0; i < 6; i++) for (let j = 0; j < 5; j++) arrows.push([((i + 0.5) / 6 - 0.5) * g.length, ((j + 0.5) / 5 - 0.5) * g.width]);
+  add(new THREE.CylinderGeometry(s * 0.0028, s * 0.0028, L, 8).rotateX(Math.PI / 2), "#b07a1e", arrows.map(([x, y]) => [x, y, top + head + L / 2]));
+  add(new THREE.ConeGeometry(s * 0.011, head, 16).rotateX(-Math.PI / 2), "#b07a1e", arrows.map(([x, y]) => [x, y, top + head / 2]));
+  const h = s * 0.034, edge: [number, number, number][] = [], nx = 9, ny = Math.max(3, Math.round(9 * g.width / g.length)), z = -g.depth / 2 - h / 2;
+  for (let i = 0; i <= nx; i++) for (const y of [-0.5, 0.5]) edge.push([(i / nx - 0.5) * g.length, y * g.width, z]);
+  for (let j = 1; j < ny; j++) for (const x of [-0.5, 0.5]) edge.push([x * g.length, (j / ny - 0.5) * g.width, z]);
+  add(support === "clamped" ? new THREE.BoxGeometry(h, h, h) : new THREE.ConeGeometry(h * 0.62, h, 4, 1).rotateX(Math.PI / 2).rotateZ(Math.PI / 4), "#6d7a77", edge);
+  return out;
+}
+
 /** Shows either the exact strut-union solid or calculated results on the frame mesh. */
-export function Viewer({ geometry, overlay, height = 420 }: { geometry: Geometry; overlay?: Overlay | null; height?: number }) {
+export function Viewer({ geometry, overlay, height = 420, support, laminate, motion, bare }: {
+  geometry: Geometry; overlay?: Overlay | null; height?: number | string; support?: string; laminate?: boolean; motion?: Motion; bare?: boolean }) {
   const host = useRef<HTMLDivElement>(null), ctx = useRef<{ scene: THREE.Scene; cam: THREE.PerspectiveCamera; ctl: OrbitControls; group: THREE.Group; draw(): void; size: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -31,11 +54,19 @@ export function Viewer({ geometry, overlay, height = 420 }: { geometry: Geometry
     scene.add(sun);
     const group = new THREE.Group();
     scene.add(group);
+    const rim = new THREE.DirectionalLight("#cfe6ea", 0.9);
+    rim.position.set(-2, 1.5, 0.8);
+    scene.add(rim);
     const ctl = new OrbitControls(cam, r.domElement);
     const draw = () => r.render(scene, cam);
     ctl.addEventListener("change", draw);
     ctx.current = { scene, cam, ctl, group, draw, size: 0 };
-    const o = new ResizeObserver(() => { r.setSize(el.clientWidth, el.clientHeight); cam.aspect = el.clientWidth / el.clientHeight; cam.updateProjectionMatrix(); draw(); });
+    const o = new ResizeObserver(() => {
+      if (!el.clientWidth || !el.clientHeight) return;
+      r.setSize(el.clientWidth, el.clientHeight); cam.aspect = el.clientWidth / el.clientHeight;
+      cam.fov = Math.min(60, 2 * Math.atan(Math.tan(16 * Math.PI / 180) * Math.max(1, 1.45 / cam.aspect)) * 180 / Math.PI); // narrow views see as much width as wide ones
+      cam.updateProjectionMatrix(); draw();
+    });
     o.observe(el);
     return () => { o.disconnect(); ctl.dispose(); r.dispose(); r.domElement.remove(); ctx.current = null; };
   }, []);
@@ -63,18 +94,19 @@ export function Viewer({ geometry, overlay, height = 420 }: { geometry: Geometry
       g.translate(-geometry.length / 2, -geometry.width / 2, 0);
       g.computeVertexNormals();
       const group = ctx.current.group;
-      group.add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: "#2f7f88", roughness: 0.55, metalness: 0.15 })));
-      group.add(new THREE.LineSegments(new THREE.EdgesGeometry(g, 30), new THREE.LineBasicMaterial({ color: "#0e3b43", transparent: true, opacity: 0.45 })));
+      group.add(new THREE.Mesh(g, new THREE.MeshStandardMaterial(laminate ? { color: "#3a484b", roughness: 0.42, metalness: 0.35 } : { color: "#2f7f88", roughness: 0.55, metalness: 0.15 })));
+      group.add(new THREE.LineSegments(new THREE.EdgesGeometry(g, 30), new THREE.LineBasicMaterial({ color: laminate ? "#111b1d" : "#0e3b43", transparent: true, opacity: 0.45 })));
+      if (support) group.add(symbols(geometry, support));
       frame();
     }).catch((e) => { if (live) setError(e.message); }), 120);
     return () => { live = false; clearTimeout(t); };
-  }, [JSON.stringify(geometry), !!overlay]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [JSON.stringify(geometry), !!overlay, support, laminate]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!ctx.current || !overlay) return;
     clear(); setError(null);
     const { nodes, elements, height: hz, color, lo, hi, diverging, perElement, exaggeration } = overlay;
-    const pos: number[] = [], col: number[] = [], c = new THREE.Color();
+    const pos: number[] = [], rest: number[] = [], col: number[] = [], c = new THREE.Color();
     const shade = (v: number) => c.set(diverging ? div(v / (Math.max(Math.abs(lo), Math.abs(hi)) || 1)) : seq((v - lo) / (hi - lo || 1))).clone();
     const b = geometry.strut_width / 2, d = geometry.depth / 2;
     elements.forEach(([i, j], e) => {
@@ -84,7 +116,7 @@ export function Viewer({ geometry, overlay, height = 420 }: { geometry: Geometry
       const cc = perElement ? [shade(color[e]), shade(color[e])] : [shade(color[i]), shade(color[j])];
       for (let k = 0; k < 4; k++) {
         const m = (k + 1) % 4;
-        for (const [q, w] of [[0, k], [1, k], [1, m], [0, k], [1, m], [0, m]]) { pos.push(...v[q][w]); col.push(cc[q].r, cc[q].g, cc[q].b); }
+        for (const [q, w] of [[0, k], [1, k], [1, m], [0, k], [1, m], [0, m]]) { pos.push(...v[q][w]); rest.push(w < 2 ? -d : d); col.push(cc[q].r, cc[q].g, cc[q].b); }
       }
     });
     const g = new THREE.BufferGeometry();
@@ -95,14 +127,25 @@ export function Viewer({ geometry, overlay, height = 420 }: { geometry: Geometry
     const w = geometry.length / 2, h = geometry.width / 2;
     const outline = new THREE.BufferGeometry().setFromPoints([[-w, -h], [w, -h], [w, -h], [w, h], [w, h], [-w, h], [-w, h], [-w, -h]].map(([x, y]) => new THREE.Vector3(x, y, 0)));
     ctx.current.group.add(new THREE.LineSegments(outline, new THREE.LineBasicMaterial({ color: "#b07a1e" })));
+    if (support) ctx.current.group.add(symbols(geometry, support));
     frame();
-  }, [overlay]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!motion || still()) return;
+    const z = g.getAttribute("position") as THREE.BufferAttribute, full = pos.filter((_, i) => i % 3 === 2), t0 = performance.now();
+    let id = requestAnimationFrame(function step(now) {
+      const t = (now - t0) / 1000, k = motion === "grow" ? 1 - Math.pow(1 - Math.min(1, t / 1.1), 3) : Math.cos(2 * Math.PI * t / 2.4);
+      for (let i = 0; i < rest.length; i++) z.setZ(i, rest[i] + (full[i] - rest[i]) * k);
+      z.needsUpdate = true;
+      ctx.current?.draw();
+      if (motion === "vibrate" || t < 1.1) id = requestAnimationFrame(step);
+    });
+    return () => cancelAnimationFrame(id);
+  }, [overlay, motion, support]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return <div className="viewer" style={{ height }}>
     <div ref={host} className="gl" role="img" aria-label="Three-dimensional view of the panel" />
-    <div className="dims"><b>{num(geometry.length * 1e3)} x {num(geometry.width * 1e3)} x {num(geometry.depth * 1e3)} mm</b>
-      <span>{num(geometry.length / geometry.nx * 1e3)} x {num(geometry.width / geometry.ny * 1e3)} mm cells, {num(geometry.strut_width * 1e3)} mm struts</span></div>
-    <button className="btn quiet reset" onClick={() => frame(true)}>Reset view</button>
+    {!bare && <div className="dims"><b>{num(geometry.length * 1e3)} x {num(geometry.width * 1e3)} x {num(geometry.depth * 1e3)} mm</b>
+      <span>{num(geometry.length / geometry.nx * 1e3)} x {num(geometry.width / geometry.ny * 1e3)} mm cells, {num(geometry.strut_width * 1e3)} mm struts</span></div>}
+    {!bare && <button className="btn quiet reset" onClick={() => frame(true)}>Reset view</button>}
     {overlay && <div className="scalebar"><b>{overlay.label}</b>
       <span className="ramp" style={{ background: `linear-gradient(90deg,${[0, .25, .5, .75, 1].map((t) => overlay.diverging ? div(2 * t - 1) : seq(t)).join(",")})` }} />
       <span className="ends"><span>{num(overlay.diverging ? -Math.max(Math.abs(overlay.lo), Math.abs(overlay.hi)) : overlay.lo)}</span><span>{num(overlay.diverging ? Math.max(Math.abs(overlay.lo), Math.abs(overlay.hi)) : overlay.hi)} {overlay.unit}</span></span></div>}

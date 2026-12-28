@@ -11,13 +11,14 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, Request
+from fastapi import APIRouter, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
 from . import analyst, report
+from .demo import Demo, NotStarted
 from .services import Services
 from .store import NotFound, clean
 
@@ -146,6 +147,7 @@ class ReportIn(Body):
     project: str | None = None
     records: dict[Literal["project", "simulation", "dataset", "pinn", "optimization", "robustness", "verification"], str]
     model: str | None = None
+    candidates: list[str] = Field([], max_length=3)
 
 
 class ExplainIn(Body):
@@ -155,8 +157,196 @@ class ExplainIn(Body):
     url: str = analyst.DEFAULT_URL
 
 
+def routes(svc) -> APIRouter:
+    """The complete interface of one workspace: the user's own results, or the demo."""
+    r = APIRouter()
+    ok = lambda v: JSONResponse(clean(v))
+    get, post = r.get, r.post
+
+    @get("/system")
+    def system():
+        return ok(svc.system())
+
+    @get("/meta")
+    def meta():
+        return ok(svc.meta())
+
+    @get("/materials")
+    def materials():
+        return ok(svc.materials())
+
+    @post("/materials")
+    def add_material(b: MaterialIn):
+        return ok(svc.add_material(b.model_dump()))
+
+    @get("/records")
+    def records(kind: str | None = None, project: str | None = None, limit: int = 200):
+        return ok(svc.store.list(kind, project, min(limit, 1000)))
+
+    @get("/records/{rid}")
+    def record(rid: str):
+        return ok(svc.store.get(rid, body=True))
+
+    @post("/projects")
+    def new_project(b: ProjectIn):
+        return ok(svc.save_project(b.name, b.design.model_dump(), b.description))
+
+    @post("/projects/sample")
+    def sample():
+        return ok(svc.sample_project())
+
+    @r.put("/projects/{rid}")
+    def save_project(rid: str, b: ProjectIn):
+        return ok(svc.save_project(b.name, b.design.model_dump(), b.description, rid))
+
+    @post("/geometry")
+    def geometry(b: GeometryIn):
+        return ok(svc.geometry(b.geometry.model_dump(), b.material_id))
+
+    @post("/geometry/mesh")
+    def mesh(b: Geometry):
+        return Response(svc.geometry_mesh(b.model_dump()), media_type="application/octet-stream")
+
+    @post("/geometry/export")
+    def export(b: ExportIn):
+        return ok(svc.export_geometry(b.geometry.model_dump(), b.material_id, b.format))
+
+    @post("/simulate")
+    def simulate(b: SimIn):
+        return ok(svc.simulate(b.design.model_dump(), b.project))
+
+    @post("/simulate/mesh-study")
+    def study(b: SimIn):
+        return ok(svc.mesh_study(b.design.model_dump()))
+
+    def job(kind, title, fn, project=None):
+        return ok(svc.jobs.submit(kind, title, fn, project))
+
+    @post("/simulate/solid-check")
+    def solid_check(b: SimIn):
+        d = b.design.model_dump()
+        return job("solid", "3D solid check", lambda p, c: svc.solid_check(d, p, c), b.project)
+
+    @post("/verification")
+    def verify():
+        return job("verification", "Numerical verification suite", lambda p, c: svc.verify(None, p, c))
+
+    @post("/datasets")
+    def datasets(b: DatasetIn):
+        from .data import DEFAULT_BOUNDS, DatasetConfig
+        cfg = {k: getattr(b, k) for k in ("topology", "pressure", "samples", "ood_samples", "method", "seed")}
+        cfg |= {"material": svc.material(b.material_id).to_dict(), "bounds": b.bounds or dict(DEFAULT_BOUNDS)}
+        DatasetConfig(**cfg)  # validate before queueing
+        return job("dataset", f"Dataset: {b.name}", lambda p, c: svc.make_dataset(b.name, cfg, b.project, p, c), b.project)
+
+    @get("/datasets/{rid}/rows")
+    def rows(rid: str):
+        _, df, _ = svc.dataset(rid)
+        return Response(df.to_json(orient="records", double_precision=10), media_type="application/json")
+
+    @get("/datasets/{rid}/file/{fmt}")
+    def dataset_file(rid: str, fmt: str):
+        p = svc.dataset_file(rid, fmt)
+        return FileResponse(p, filename=f"{rid}-{p.name}")
+
+    @get("/datasets/{rid}/models")
+    def dataset_models(rid: str):
+        return ok({"models": svc.models_for(rid), "selection": svc.selection(rid)})
+
+    @post("/pinn")
+    def train_pinn(b: PinnIn):
+        from .pinn import PinnConfig
+        PinnConfig(**b.config)
+        return job("pinn", f"PINN: {b.name}", lambda p, c: svc.train_pinn(b.name, b.config, b.project, b.dataset, p, c),
+                   b.project)
+
+    @get("/pinn/{rid}/field")
+    def pinn_field(rid: str, a1: float, a2: float):
+        return ok(svc.pinn_field(rid, a1, a2))
+
+    @post("/models")
+    def train(b: TrainIn):
+        svc.dataset(b.dataset)
+        return job("models", f"Train {len(b.models)} surrogates",
+                   lambda p, c: svc.train_models(b.dataset, b.models, b.pinn, b.project, b.seed, p, c), b.project)
+
+    @post("/learning-curve")
+    def curve(b: CurveIn):
+        return job("curve", f"Learning curve: {b.target}",
+                   lambda p, c: svc.learning_curve(b.dataset, b.models, b.target, b.pinn, b.project, p, c), b.project)
+
+    @post("/predict")
+    def predict(b: PredictIn):
+        return ok(svc.predict(b.dataset, b.designs, b.level))
+
+    @post("/sweep")
+    def sweep(b: SweepIn):
+        return ok(svc.sweep(b.dataset, {k: int(v) if k in ("nx", "ny") else v for k, v in b.base.items()}, b.variable))
+
+    @post("/optimize")
+    def optimize(b: OptimizeIn):
+        from .optimize import OptimizeConfig
+        OptimizeConfig(**{**b.config, "objectives": tuple(b.config.get("objectives", ("mass", "deflection")))})
+        return job("optimization", "Pareto optimization", lambda p, c: svc.optimize(b.dataset, b.config, b.project, p, c),
+                   b.project)
+
+    @post("/optimize/{rid}/robustness")
+    def robust(rid: str, b: RobustIn):
+        svc.candidate(rid, b.candidate)
+        return job("robustness", f"Robustness of {b.candidate}",
+                   lambda p, c: svc.robustness(rid, b.candidate, b.project, b.samples, p, c), b.project)
+
+    @get("/optimize/{rid}/candidates.csv")
+    def candidates(rid: str):
+        return PlainTextResponse(svc.candidates_csv(rid), media_type="text/csv")
+
+    def explain_now(ids, question, model, url=analyst.DEFAULT_URL):
+        return analyst.explain(svc, {k: v for k, v in ids.items()
+                                     if k in ("simulation", "dataset", "pinn", "optimization")}, question, model, url)
+
+    @post("/reports")
+    def make_report(b: ReportIn):
+        report.collect(svc, b.records)
+
+        def run(p, c):
+            a = explain_now(b.records, "", b.model) if b.model else None
+            return {"id": report.build(svc, b.title, b.records, b.project, a, b.candidates)["id"]}
+        return job("report", f"Report: {b.title}", run, b.project)
+
+    @get("/reports/{rid}/{fmt}")
+    def report_file(rid: str, fmt: Literal["html", "md"]):
+        svc.store.get(rid, "report")
+        return FileResponse(svc.store.folder(rid) / f"report.{fmt}", filename=f"{rid}.{fmt}",
+                            media_type="text/html" if fmt == "html" else "text/markdown")
+
+    @get("/analyst")
+    def analyst_status(url: str = analyst.DEFAULT_URL):
+        return ok(analyst.status(url))
+
+    @post("/analyst")
+    def explain(b: ExplainIn):
+        report.collect(svc, b.records)
+        analyst._check_url(b.url)
+        return job("analyst", "Analyst explanation", lambda p, c: explain_now(b.records, b.question, b.model, b.url))
+
+    @get("/jobs")
+    def jobs(limit: int = 30):
+        return ok(svc.store.jobs(min(limit, 200)))
+
+    @get("/jobs/{jid}")
+    def one_job(jid: str):
+        return ok(svc.store.job(jid))
+
+    @post("/jobs/{jid}/cancel")
+    def cancel(jid: str):
+        return ok(svc.jobs.cancel(jid))
+
+    return r
+
+
 def create_app(home=None, token: str | None = None, ui: Path | None = None) -> FastAPI:
     svc = Services(home)
+    demo = Demo(svc.store.home)
     h = RotatingFileHandler(svc.store.home / "lattice.log", maxBytes=2_000_000, backupCount=3, encoding="utf-8")
     h.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
     log.addHandler(h)
@@ -166,11 +356,12 @@ def create_app(home=None, token: str | None = None, ui: Path | None = None) -> F
     async def life(_):
         yield
         svc.close()
+        demo.close()
         log.removeHandler(h)
         h.close()
 
     app = FastAPI(title="LATTICE", lifespan=life, docs_url=None, redoc_url=None, openapi_url="/api/openapi.json")
-    app.state.services = svc
+    app.state.services, app.state.demo = svc, demo
     token = token or os.environ.get("LATTICE_TOKEN")
 
     @app.middleware("http")
@@ -195,6 +386,10 @@ def create_app(home=None, token: str | None = None, ui: Path | None = None) -> F
     async def nf(_, e):
         return JSONResponse({"error": f"not found: {e.args[0]}"}, 404)
 
+    @app.exception_handler(NotStarted)
+    async def idle(_, e):
+        return JSONResponse({"error": str(e)}, 409)
+
     @app.exception_handler(ValueError)
     async def bad(_, e):
         return JSONResponse({"error": str(e)}, 422)
@@ -212,190 +407,24 @@ def create_app(home=None, token: str | None = None, ui: Path | None = None) -> F
         log.exception("unhandled error")
         return JSONResponse({"error": f"{type(e).__name__}: {e}"}, 500)
 
-    ok = lambda v: JSONResponse(clean(v))
-    get, post = app.get, app.post
-
-    @get("/api/health")
+    @app.get("/api/health")
     def health():
         return {"status": "ok"}
 
-    @get("/api/system")
-    def system():
-        return ok(svc.system())
+    @app.get("/api/demo")
+    def demo_state():
+        return JSONResponse(clean(demo.state()))
 
-    @get("/api/meta")
-    def meta():
-        return ok(svc.meta())
+    @app.post("/api/demo/start")
+    def demo_start():
+        return JSONResponse(clean(demo.start()))
 
-    @get("/api/materials")
-    def materials():
-        return ok(svc.materials())
+    @app.post("/api/demo/reset")
+    def demo_reset():
+        return JSONResponse(clean(demo.reset()))
 
-    @post("/api/materials")
-    def add_material(b: MaterialIn):
-        return ok(svc.add_material(b.model_dump()))
-
-    @get("/api/records")
-    def records(kind: str | None = None, project: str | None = None, limit: int = 200):
-        return ok(svc.store.list(kind, project, min(limit, 1000)))
-
-    @get("/api/records/{rid}")
-    def record(rid: str):
-        return ok(svc.store.get(rid, body=True))
-
-    @post("/api/projects")
-    def new_project(b: ProjectIn):
-        return ok(svc.save_project(b.name, b.design.model_dump(), b.description))
-
-    @post("/api/projects/sample")
-    def sample():
-        return ok(svc.sample_project())
-
-    @app.put("/api/projects/{rid}")
-    def save_project(rid: str, b: ProjectIn):
-        return ok(svc.save_project(b.name, b.design.model_dump(), b.description, rid))
-
-    @post("/api/geometry")
-    def geometry(b: GeometryIn):
-        return ok(svc.geometry(b.geometry.model_dump(), b.material_id))
-
-    @post("/api/geometry/mesh")
-    def mesh(b: Geometry):
-        return Response(svc.geometry_mesh(b.model_dump()), media_type="application/octet-stream")
-
-    @post("/api/geometry/export")
-    def export(b: ExportIn):
-        return ok(svc.export_geometry(b.geometry.model_dump(), b.material_id, b.format))
-
-    @post("/api/simulate")
-    def simulate(b: SimIn):
-        return ok(svc.simulate(b.design.model_dump(), b.project))
-
-    @post("/api/simulate/mesh-study")
-    def study(b: SimIn):
-        return ok(svc.mesh_study(b.design.model_dump()))
-
-    def job(kind, title, fn, project=None):
-        return ok(svc.jobs.submit(kind, title, fn, project))
-
-    @post("/api/simulate/solid-check")
-    def solid_check(b: SimIn):
-        d = b.design.model_dump()
-        return job("solid", "3D solid check", lambda p, c: svc.solid_check(d, p, c), b.project)
-
-    @post("/api/verification")
-    def verify():
-        return job("verification", "Numerical verification suite", lambda p, c: svc.verify(None, p, c))
-
-    @post("/api/datasets")
-    def datasets(b: DatasetIn):
-        from .data import DEFAULT_BOUNDS, DatasetConfig
-        cfg = {k: getattr(b, k) for k in ("topology", "pressure", "samples", "ood_samples", "method", "seed")}
-        cfg |= {"material": svc.material(b.material_id).to_dict(), "bounds": b.bounds or dict(DEFAULT_BOUNDS)}
-        DatasetConfig(**cfg)  # validate before queueing
-        return job("dataset", f"Dataset: {b.name}", lambda p, c: svc.make_dataset(b.name, cfg, b.project, p, c), b.project)
-
-    @get("/api/datasets/{rid}/rows")
-    def rows(rid: str):
-        _, df, _ = svc.dataset(rid)
-        return Response(df.to_json(orient="records", double_precision=10), media_type="application/json")
-
-    @get("/api/datasets/{rid}/file/{fmt}")
-    def dataset_file(rid: str, fmt: str):
-        p = svc.dataset_file(rid, fmt)
-        return FileResponse(p, filename=f"{rid}-{p.name}")
-
-    @get("/api/datasets/{rid}/models")
-    def dataset_models(rid: str):
-        return ok({"models": svc.models_for(rid), "selection": svc.selection(rid)})
-
-    @post("/api/pinn")
-    def train_pinn(b: PinnIn):
-        from .pinn import PinnConfig
-        PinnConfig(**b.config)
-        return job("pinn", f"PINN: {b.name}", lambda p, c: svc.train_pinn(b.name, b.config, b.project, b.dataset, p, c),
-                   b.project)
-
-    @get("/api/pinn/{rid}/field")
-    def pinn_field(rid: str, a1: float, a2: float):
-        return ok(svc.pinn_field(rid, a1, a2))
-
-    @post("/api/models")
-    def train(b: TrainIn):
-        svc.dataset(b.dataset)
-        return job("models", f"Train {len(b.models)} surrogates",
-                   lambda p, c: svc.train_models(b.dataset, b.models, b.pinn, b.project, b.seed, p, c), b.project)
-
-    @post("/api/learning-curve")
-    def curve(b: CurveIn):
-        return job("curve", f"Learning curve: {b.target}",
-                   lambda p, c: svc.learning_curve(b.dataset, b.models, b.target, b.pinn, b.project, p, c), b.project)
-
-    @post("/api/predict")
-    def predict(b: PredictIn):
-        return ok(svc.predict(b.dataset, b.designs, b.level))
-
-    @post("/api/sweep")
-    def sweep(b: SweepIn):
-        return ok(svc.sweep(b.dataset, {k: int(v) if k in ("nx", "ny") else v for k, v in b.base.items()}, b.variable))
-
-    @post("/api/optimize")
-    def optimize(b: OptimizeIn):
-        from .optimize import OptimizeConfig
-        OptimizeConfig(**{**b.config, "objectives": tuple(b.config.get("objectives", ("mass", "deflection")))})
-        return job("optimization", "Pareto optimization", lambda p, c: svc.optimize(b.dataset, b.config, b.project, p, c),
-                   b.project)
-
-    @post("/api/optimize/{rid}/robustness")
-    def robust(rid: str, b: RobustIn):
-        svc._candidate(rid, b.candidate)
-        return job("robustness", f"Robustness of {b.candidate}",
-                   lambda p, c: svc.robustness(rid, b.candidate, b.project, b.samples, p, c), b.project)
-
-    @get("/api/optimize/{rid}/candidates.csv")
-    def candidates(rid: str):
-        return PlainTextResponse(svc.candidates_csv(rid), media_type="text/csv")
-
-    def explain_now(ids, question, model, url=analyst.DEFAULT_URL):
-        return analyst.explain(svc, {k: v for k, v in ids.items()
-                                     if k in ("simulation", "dataset", "pinn", "optimization")}, question, model, url)
-
-    @post("/api/reports")
-    def make_report(b: ReportIn):
-        report.collect(svc, b.records)
-
-        def run(p, c):
-            a = explain_now(b.records, "", b.model) if b.model else None
-            return {"id": report.build(svc, b.title, b.records, b.project, a)["id"]}
-        return job("report", f"Report: {b.title}", run, b.project)
-
-    @get("/api/reports/{rid}/{fmt}")
-    def report_file(rid: str, fmt: Literal["html", "md"]):
-        svc.store.get(rid, "report")
-        return FileResponse(svc.store.folder(rid) / f"report.{fmt}", filename=f"{rid}.{fmt}",
-                            media_type="text/html" if fmt == "html" else "text/markdown")
-
-    @get("/api/analyst")
-    def analyst_status(url: str = analyst.DEFAULT_URL):
-        return ok(analyst.status(url))
-
-    @post("/api/analyst")
-    def explain(b: ExplainIn):
-        report.collect(svc, b.records)
-        analyst._check_url(b.url)
-        return job("analyst", "Analyst explanation", lambda p, c: explain_now(b.records, b.question, b.model, b.url))
-
-    @get("/api/jobs")
-    def jobs(limit: int = 30):
-        return ok(svc.store.jobs(min(limit, 200)))
-
-    @get("/api/jobs/{jid}")
-    def one_job(jid: str):
-        return ok(svc.store.job(jid))
-
-    @post("/api/jobs/{jid}/cancel")
-    def cancel(jid: str):
-        return ok(svc.jobs.cancel(jid))
+    app.include_router(routes(svc), prefix="/api")
+    app.include_router(routes(demo), prefix="/api/demo/workspace")
 
     if ui and (ui / "index.html").exists():
         app.mount("/", StaticFiles(directory=ui, html=True), name="ui")

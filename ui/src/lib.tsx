@@ -15,10 +15,15 @@ export type Job = { id: string; kind: string; title: string; status: string; don
 
 const headers = (): Dict<string> => (window.lattice ? { "X-Lattice-Token": window.lattice.token } : {});
 
-export async function raw(path: string, body?: unknown, method?: string): Promise<Response> {
+/** The user's results and the demo are separate databases behind separate addresses. */
+export type Space = "mine" | "demo";
+let space: Space = "mine";
+export const setSpace = (s: Space) => { space = s; };
+
+export async function raw(path: string, body?: unknown, method?: string, where: Space | "app" = space): Promise<Response> {
   let r: Response;
   try {
-    r = await fetch("/api" + path, {
+    r = await fetch((where === "demo" ? "/api/demo/workspace" : "/api") + path, {
       method: method ?? (body === undefined ? "GET" : "POST"),
       headers: { ...headers(), ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -30,6 +35,9 @@ export async function raw(path: string, body?: unknown, method?: string): Promis
   return r;
 }
 export const api = async <T = any,>(path: string, body?: unknown, method?: string): Promise<T> => (await raw(path, body, method)).json();
+
+/** Requests about the demo itself, or explicitly to the user's own workspace. */
+export const appApi = async <T = any,>(path: string, body?: unknown): Promise<T> => (await raw(path, body, undefined, "app")).json();
 
 export async function download(path: string, name: string) {
   const url = URL.createObjectURL(await (await raw(path)).blob());
@@ -140,6 +148,15 @@ export function Button({ onClick, children, kind = "", disabled, title }: { onCl
     try { await onClick(); } catch (e) { fail(e); } finally { setBusy(false); }
   }}>{children}</button>;
 }
+/** Says whether a stored result was shipped with the demo or calculated on this computer. */
+export function Origin({ rec, seconds }: { rec: Rec | null | undefined; seconds?: number }) {
+  if (!rec) return null;
+  const p = rec.summary.precomputed;
+  return p ? <span className="origin pre" title={`Calculated on ${p.date} with LATTICE ${p.version} (${p.computer}) and shipped with the demo.`}>Precomputed, {p.date}</span>
+    : <span className="origin live" title={rec.id}>Calculated on this computer{seconds !== undefined && ` in ${secs(seconds)}`}</span>;
+}
+export const Slider = ({ label, value, min, max, step, onChange, text }: { label: string; value: number; min: number; max: number; step: number; onChange(v: number): void; text: string }) =>
+  <label className="slider"><span>{label}<b>{text}</b></span><input type="range" min={min} max={max} step={step} value={value} aria-valuetext={text} onChange={(e) => onChange(+e.target.value)} /></label>;
 export const Stat = ({ label, value, sub }: { label: string; value: ReactNode; sub?: ReactNode }) =>
   <div className="stat"><span>{label}</span><strong>{value}</strong>{sub && <small>{sub}</small>}</div>;
 export const Table = ({ head, rows, onRow, active }: { head: ReactNode[]; rows: ReactNode[][]; onRow?(i: number): void; active?: number }) =>

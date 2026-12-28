@@ -133,12 +133,15 @@ class OutputModel:
     def _x(self, df):
         return self.scaler.transform(np.log(df[VARIABLES].to_numpy(float)))
 
-    def fit(self, df):
+    def fit(self, df, kernel=None):
+        """`kernel`: log kernel parameters from an earlier fit; the Gaussian process then skips its search."""
         if self.spec.learned:
             self.scaler = StandardScaler().fit(np.log(df[VARIABLES].to_numpy(float)))
             r = np.log(df[self.target].to_numpy(float)) - self._prior(df)
             self.mu, self.sd = r.mean(), max(r.std(), 1e-12)
             self.estimator = FACTORY[self.model_id](self.seed)
+            if kernel is not None:
+                self.estimator.set_params(kernel=self.estimator.kernel.clone_with_theta(np.array(kernel, float)), optimizer=None)
             with warnings.catch_warnings(record=True) as w:
                 warnings.simplefilter("always", ConvergenceWarning)
                 self.estimator.fit(self._x(df), (r - self.mu) / self.sd)
@@ -232,8 +235,8 @@ class Domain:
         return status, d, why
 
 
-def train_model(df, model_id, seed=0):
-    """Fit all supported outputs; return (models, report)."""
+def train_model(df, model_id, seed=0, kernels=None):
+    """Fit all supported outputs; return (models, report). `kernels`: {output: log kernel parameters} to reuse."""
     ok = df[df.status == "ok"]
     part = {s: ok[ok.split == s] for s in ("train", "val", "calib", "test", "ood")}
     if min(len(part[s]) for s in ("train", "calib", "test")) < 3:
@@ -241,7 +244,7 @@ def train_model(df, model_id, seed=0):
     models, rep, preds = {}, {}, {}
     t0 = time.perf_counter()
     for t in supported_targets(model_id):
-        models[t] = OutputModel(model_id, t, seed).fit(part["train"])
+        models[t] = OutputModel(model_id, t, seed).fit(part["train"], (kernels or {}).get(t))
     fit_s = time.perf_counter() - t0
     for t, m in models.items():
         m.calibrate(part["calib"])
@@ -259,6 +262,8 @@ def train_model(df, model_id, seed=0):
         rep[t]["coverage"] = cov
         rep[t]["importance"] = m.importance(part["test"])
         rep[t]["notes"] = m.notes
+        if isinstance(m.estimator, GaussianProcessRegressor):
+            rep[t]["kernel"] = m.estimator.kernel_.theta.tolist()
         both = pd.concat([part["test"], part["ood"]])
         p, lo, hi = m.interval(both, 0.9)
         fin = lambda a: [float(v) if np.isfinite(v) else None for v in a]
