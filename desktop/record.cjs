@@ -115,7 +115,7 @@ async function encode(frames, log, base, w, h, strip) {
   const c = document.createElement("canvas"), g = c.getContext("2d"), end = log[log.length - 1].t;
   c.width = w; c.height = h + strip;
   const type = ["video/mp4;codecs=avc1.640028", "video/mp4;codecs=avc1.42E01E", "video/webm;codecs=vp9"].find((t) => MediaRecorder.isTypeSupported(t));
-  const m = new MediaRecorder(c.captureStream(30), { mimeType: type, videoBitsPerSecond: 1.2e6 }), chunks = [], small = [], st = { text: "", since: 0, p: null, hit: -1e4, title: null };
+  const m = new MediaRecorder(c.captureStream(30), { mimeType: type, videoBitsPerSecond: 0.9e6 }), chunks = [], small = [], st = { text: "", since: 0, p: null, hit: -1e4, title: null };
   m.ondataavailable = (e) => chunks.push(e.data);
   let i = -1, k = 0, picture = null, late = 0;
   const paint = async (now) => {
