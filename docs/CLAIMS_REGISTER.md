@@ -81,7 +81,7 @@ Evidence: [VALIDATION.md](VALIDATION.md#6-composite-study-of-the-guided-demo) an
 | A2 | The page has no Node.js access and only two actions outside the sandbox | Tested | `test_desktop_shell` | |
 | A3 | The AI analyst shows only claims whose numbers match stored values | Tested | `test_analyst_accepts_only_checkable_claims` | Numbers only. A small model was observed making up comparisons around correct numbers. |
 | A4 | The full sample study takes about six minutes | Measured | workflow, 385 s | Intel i5-1135G7, no graphics card, other programs running |
-| A5 | A fresh clone can be set up and run with the documented commands | Observed | Setup, quick study, all tests and desktop launch, 28 December 2026 | On the development computer with an empty home folder. Python, Node.js and download caches were present. |
+| A5 | A fresh clone can be set up and run with the documented commands | Observed | `LATTICE.cmd demo` in a fresh clone, then all tests and the quick study, 28 December 2026 | On the development computer with an empty home folder and empty download caches. Python and Node.js were already installed. |
 
 ## Claims LATTICE does not make
 
