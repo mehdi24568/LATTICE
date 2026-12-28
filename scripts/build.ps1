@@ -13,6 +13,10 @@ try {
   $stamp = "$build\node_modules\.lattice-lock"
   $hash = (Get-FileHash package-lock.json).Hash
   if (-not (Test-Path $stamp) -or (Get-Content $stamp) -ne $hash) {
+    # npm ci deletes all packages first, which would leave a broken installation if LATTICE is running from them.
+    if (Get-Process electron -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$build\*" }) {
+      throw "The Node packages need an update. Close LATTICE, then run this again."
+    }
     npm ci --no-audit --no-fund
     if ($LASTEXITCODE) { throw "npm ci failed" }
     Set-Content $stamp $hash

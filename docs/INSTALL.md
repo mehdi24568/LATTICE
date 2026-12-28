@@ -66,6 +66,7 @@ Answers take one to three minutes on a laptop processor.
 | The optimizer finds no feasible design | Relax a limit, or generate a dataset with wider ranges. |
 | The analyst withholds every claim | The local model cited its facts wrongly. The rule-based findings are still shown. |
 | The interface looks old after a change | Run `scripts\build.ps1`. |
+| "The Node packages need an update. Close LATTICE" | Close the LATTICE window and run the script again. |
 
 The log is `%USERPROFILE%\.lattice\data\lattice.log`.
 
