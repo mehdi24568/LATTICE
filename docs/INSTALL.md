@@ -15,6 +15,7 @@ powershell -ExecutionPolicy Bypass -File scripts\setup.ps1
 
 The script creates `%USERPROFILE%\.lattice\venv`, installs the Python packages, builds the interface and downloads the
 Electron runtime from its official GitHub releases (about 150 MB, checksum verified). It installs nothing system-wide.
+The first run takes about ten minutes, depending on the connection.
 
 - `-NoOptional` skips STEP export, the 3D solid check, XGBoost and the test tools. The Settings page lists what is
   missing, and everything else works.
@@ -37,8 +38,8 @@ $env:PYTHONPATH = "backend"; & "$env:USERPROFILE\.lattice\venv\Scripts\python.ex
 
 Then open http://localhost:8765. This needs a built interface (`scripts\build.ps1`).
 
-Other commands: `workflow` runs the complete sample study (six minutes, or 45 seconds with `--quick`), and `verify` runs
-the numerical benchmarks.
+Other commands: `workflow` runs the complete sample study (about six minutes, or one to two with `--quick`), and `verify`
+runs the numerical benchmarks.
 
 ## Optional local language model
 
@@ -58,6 +59,7 @@ Answers take one to three minutes on a laptop processor.
 |---|---|
 | "The LATTICE Python environment is missing" | Run `scripts\setup.ps1`. |
 | "The calculation service did not start" | The first start after installation can be slow while antivirus software scans the packages. Try again. If it fails twice, run the `serve` command above to see the error. |
+| A command ends with "nanobind: leaked ... instances" | Harmless. The CAD library used for STEP export prints this when Python exits. Results are not affected. |
 | STEP export or 3D solid check is unavailable | Run the setup without `-NoOptional`. |
 | A dataset has failed or rejected designs | Open *Designs without results* on the Dataset page. Rejected usually means the struts are too wide for the cells. |
 | The strength index is 1 or more | The panel is predicted to yield or lose a ply. Linear results no longer apply. |

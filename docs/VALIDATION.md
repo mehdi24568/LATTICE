@@ -135,4 +135,7 @@ is necessary, not decoration.
   overestimates there.
 - Six variables and a few hundred designs is a small problem. Nothing here shows how the methods scale to more.
 - CalculiX was not available, so no comparison with a general-purpose solver was made.
-- Tested on one Windows 11 computer. The PINN supports CUDA in code, but that path has not been run.
+- Tested on one Windows 11 computer. A fresh clone was set up there with an empty home folder, and setup, the quick sample
+  study, all tests and the desktop application worked. Python, Node.js and download caches were already present, so this
+  is not a clean-machine test.
+- The PINN supports CUDA in code, but that path has not been run.

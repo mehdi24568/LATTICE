@@ -132,13 +132,15 @@ powershell -ExecutionPolicy Bypass -File scripts\setup.ps1
 .\LATTICE.cmd
 ```
 
-Setup downloads packages from PyPI, PyTorch, npm and the Electron releases on GitHub. Everything goes into
-`%USERPROFILE%\.lattice`; nothing is installed system-wide. Options and fixes are in [INSTALL.md](docs/INSTALL.md).
+Setup takes about ten minutes. It downloads packages from PyPI, PyTorch, npm and the Electron releases on GitHub.
+Everything goes into `%USERPROFILE%\.lattice`; nothing is installed system-wide. Options and fixes are in
+[INSTALL.md](docs/INSTALL.md).
 
 ## First demonstration
 
 Results are not stored in the repository, so a new installation starts empty. One command calculates the sample study.
-The quick version takes about a minute; without `--quick` it takes about six and gives the numbers above.
+The quick version takes one to two minutes. It uses fewer designs and skips the 3D solid check, so its numbers differ
+from those above. Without `--quick` the full study takes about six minutes and gives the numbers above.
 
 ```powershell
 $env:PYTHONPATH = "backend"; & "$env:USERPROFILE\.lattice\venv\Scripts\python.exe" -m lattice workflow --quick
