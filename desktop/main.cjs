@@ -1,5 +1,5 @@
 "use strict";
-const { app, BrowserWindow, dialog, ipcMain, session, shell } = require("electron");
+const { app, BrowserWindow, dialog, ipcMain, nativeTheme, session, shell } = require("electron");
 const { spawn } = require("node:child_process");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
@@ -92,7 +92,7 @@ async function open() {
   const record = !!process.env.LATTICE_RECORD; // draws the same interface to memory, at sizes a small screen cannot show
   win = new BrowserWindow({
     ...(record ? { frame: false, enableLargerThanScreen: true } : {}),
-    width: 1440, height: 940, minWidth: 900, minHeight: 640, title: "LATTICE", backgroundColor: "#f4f0e6", autoHideMenuBar: true, show: !process.env.LATTICE_SMOKE,
+    width: 1440, height: 940, minWidth: 900, minHeight: 640, title: "LATTICE", backgroundColor: nativeTheme.shouldUseDarkColors ? "#10191d" : "#f4f0e6", autoHideMenuBar: true, show: !process.env.LATTICE_SMOKE,
     webPreferences: { preload: path.join(__dirname, "preload.cjs"), contextIsolation: true, nodeIntegration: false, sandbox: true, offscreen: record },
   });
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));

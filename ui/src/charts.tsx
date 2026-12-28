@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { num } from "./lib";
 
-/** Categorical slots, in fixed order. Checked for colour-blind separation across all pairs. */
-export const C = { teal: "#0090a0", brass: "#b07a1e", indigo: "#4f58b0", rust: "#b03a6e", grey: "#9aa5a2" };
+/** Categorical slots, in fixed order. Each theme has its own steps, both checked for colour-blind separation across all pairs. */
+export const C = { teal: "var(--c-teal)", brass: "var(--c-brass)", indigo: "var(--c-indigo)", rust: "var(--c-rust)", grey: "var(--c-grey)" };
 const RAMP = ["#e8efe9", "#b9d6d2", "#7fb8b9", "#43949d", "#1b6b79", "#0e3b43"];
 const DIV = ["#b8503a", "#dba28f", "#eeeae0", "#8dbfc4", "#0e7480"];
 const mix = (stops: string[], t: number) => {
@@ -16,9 +16,9 @@ export const div = (t: number) => mix(DIV, (t + 1) / 2);
 
 function useWidth(): [React.RefObject<HTMLDivElement | null>, number] {
   const ref = useRef<HTMLDivElement>(null), [w, set] = useState(560);
-  useEffect(() => {
+  useLayoutEffect(() => { // measured before the first paint, so a chart is never drawn wider than its panel
     const o = new ResizeObserver(([e]) => set(Math.max(220, e.contentRect.width)));
-    if (ref.current) o.observe(ref.current);
+    if (ref.current) { set(Math.max(220, ref.current.getBoundingClientRect().width)); o.observe(ref.current); }
     return () => o.disconnect();
   }, []);
   return [ref, w];
@@ -72,18 +72,18 @@ export function Scatter({ series, xl, yl, log = false, identity, zero, height = 
     {series.length > 1 && <Legend items={series} />}
     <svg width={W} height={H} onMouseLeave={() => setTip(null)}>
       <Axes {...{ x, y, W, H, L, B, T, xl, yl }} />
-      {limit && <><rect x={L} y={T} width={Math.max(0, W - 10 - L)} height={Math.max(0, y(limit.y) - T)} fill="#f9e9e3" opacity={0.75} /><line x1={L} x2={W - 10} y1={y(limit.y)} y2={y(limit.y)} stroke="#a03622" strokeWidth={1.5} /><text x={W - 16} y={y(limit.y) - 7} textAnchor="end">{limit.label}</text></>}
+      {limit && <><rect x={L} y={T} width={Math.max(0, W - 10 - L)} height={Math.max(0, y(limit.y) - T)} fill="var(--bad-bg)" opacity={0.75} /><line x1={L} x2={W - 10} y1={y(limit.y)} y2={y(limit.y)} stroke="var(--bad)" strokeWidth={1.5} /><text x={W - 16} y={y(limit.y) - 7} textAnchor="end">{limit.label}</text></>}
       {both && all.length > 0 && <line className="ref" x1={x(Math.min(...both))} y1={y(Math.min(...both))} x2={x(Math.max(...both))} y2={y(Math.max(...both))} />}
       {zero && <line className="ref" x1={L} x2={W - 10} y1={y(0)} y2={y(0)} />}
       {series.map((s) => <g key={s.name}>{s.points.map((p, i) => {
         const on = active !== undefined && p.id === active;
         return <g key={i}>{p.lo != null && p.hi != null && p.lo > 0 && <line x1={x(p.x)} x2={x(p.x)} y1={Math.min(y(p.lo), H - B)} y2={Math.max(y(p.hi), T)} stroke={s.color} strokeOpacity={0.35} strokeWidth={2} />}
-          <circle cx={x(p.x)} cy={y(p.y)} r={on ? 7 : 4} fill={s.ring ? "var(--card)" : s.color} stroke={on ? "#23302f" : s.ring ? s.color : "var(--card)"} strokeWidth={s.ring || on ? 2 : 1} />
+          <circle cx={x(p.x)} cy={y(p.y)} r={on ? 7 : 4} fill={s.ring ? "var(--card)" : s.color} stroke={on ? "var(--ink)" : s.ring ? s.color : "var(--card)"} strokeWidth={s.ring || on ? 2 : 1} />
           <circle cx={x(p.x)} cy={y(p.y)} r={11} fill="transparent" style={{ cursor: onPick && p.id ? "pointer" : undefined }}
             onMouseEnter={() => setTip({ x: x(p.x), y: y(p.y), body: <><b>{s.name}{p.id ? ` ${p.id}` : ""}</b>{p.tip ?? <span>{num(p.x, 4)}, {num(p.y, 4)}</span>}</> })}
             onClick={() => onPick && p.id && onPick(p.id)} /></g>;
       })}</g>)}
-      {picks.map((k) => { const p = series.flatMap((s) => s.points).find((q) => q.id === k.id); return p && <g key={k.label} pointerEvents="none"><circle cx={x(p.x)} cy={y(p.y)} r={11} fill={k.color} stroke="var(--card)" strokeWidth={2} /><text x={x(p.x)} y={y(p.y) + 4} textAnchor="middle" style={{ fill: "#fff", fontWeight: 600 }}>{k.label}</text></g>; })}
+      {picks.map((k) => { const p = series.flatMap((s) => s.points).find((q) => q.id === k.id); return p && <g key={k.label} pointerEvents="none"><circle cx={x(p.x)} cy={y(p.y)} r={11} fill={k.color} stroke="var(--card)" strokeWidth={2} /><text x={x(p.x)} y={y(p.y) + 4} textAnchor="middle" style={{ fill: "var(--badge)", fontWeight: 600 }}>{k.label}</text></g>; })}
     </svg><TipBox tip={tip} w={W} /></div>;
 }
 
@@ -100,14 +100,14 @@ export function Lines({ x: xv, lines, xl, yl, logX, logY, height = 280, shade, s
       const px = e.clientX - e.currentTarget.getBoundingClientRect().left;
       let b = 0; xv.forEach((v, i) => { if (Math.abs(x(v) - px) < Math.abs(x(xv[b]) - px)) b = i; }); setAt(b);
     }}>
-      {shade && <><rect x={x(shade[0])} width={Math.max(0, x(shade[1]) - x(shade[0]))} y={T} height={H - B - T} fill="#e4efec" />
+      {shade && <><rect x={x(shade[0])} width={Math.max(0, x(shade[1]) - x(shade[0]))} y={T} height={H - B - T} fill="var(--range)" />
         <text className="shade" x={x(shade[0]) + 6} y={T + 14}>{shadeLabel}</text></>}
       <Axes {...{ x, y, W, H, L, B, T, xl, yl }} />
       {lines.map((l) => <g key={l.name}>
         {l.band && l.band.every(([a, b]) => ok(a) && ok(b)) && <path fill={l.color} fillOpacity={0.16} d={"M" + l.band.map(([, b], i) => `${x(xv[i])} ${y(b!)}`).join("L") + "L" + l.band.map(([a], i) => `${x(xv[i])} ${y(a!)}`).reverse().join("L") + "Z"} />}
         <path d={path(l.y)} fill="none" stroke={l.color} strokeWidth={2} strokeDasharray={l.dash ? "5 4" : undefined} strokeLinejoin="round" />
         {l.dots && l.y.map((v, i) => ok(v) && <circle key={i} cx={x(xv[i])} cy={y(v)} r={4} fill={l.color} stroke="var(--card)" />)}</g>)}
-      {mark !== undefined && <><line x1={x(mark)} x2={x(mark)} y1={T} y2={H - B} stroke="#23302f" strokeWidth={1.5} /><path d={`M${x(mark) - 6} ${T - 2}h12l-6 8z`} fill="#23302f" /></>}
+      {mark !== undefined && <><line x1={x(mark)} x2={x(mark)} y1={T} y2={H - B} stroke="var(--ink)" strokeWidth={1.5} /><path d={`M${x(mark) - 6} ${T - 2}h12l-6 8z`} fill="var(--ink)" /></>}
       {at !== null && xv[at] !== undefined && <line className="cross" x1={x(xv[at])} x2={x(xv[at])} y1={T} y2={H - B} />}
     </svg>
     <TipBox w={W} tip={at === null || xv[at] === undefined ? null : { x: x(xv[at]), y: 40, body: <><b>{xl}: {num(xv[at], 4)}</b>{lines.map((l) => <span key={l.name}><i style={{ background: l.color }} />{l.name}: {num(l.y[at], 4)}</span>)}</> }} /></div>;
@@ -148,6 +148,19 @@ export function Bars({ rows, xl, log, fmt = (v) => num(v) }: { rows: { name: str
       <path d={`M${L} ${i * rh + 5}h${Math.max(0, w(r.value) - 4)}q4 0 4 4v8q0 4 -4 4h-${Math.max(0, w(r.value) - 4)}z`} fill={r.color} />
       <text className="val" x={L + w(r.value) + 7} y={i * rh + 17}>{fmt(r.value)}</text></g>)}
     <text className="name" x={L} y={H - 6}>{xl}{log ? ", log scale" : ""}</text></svg></div>;
+}
+
+/** One value per row with its interval, against a reference line. Intervals that leave the plot end in an arrow. */
+export function Dots({ rows, xl, mark }: { rows: { name: string; value: number; lo?: number; hi?: number; color: string }[]; xl: string; mark?: { value: number; label: string } }) {
+  const [ref, W] = useWidth(), [tip, setTip] = useState<Tip>(null), L = Math.min(220, W * 0.36), rh = 26, T = 24, B = 40, H = rows.length * rh + T + B, all = [...rows.map((r) => r.value), ...(mark ? [mark.value] : [])];
+  const span = Math.max(...all) - Math.min(...all) || Math.abs(all[0]) * 0.1 || 1, x = scale([Math.min(...all) - 0.35 * span, Math.max(...all) + 0.35 * span], L, W - 14, false, 0), [a, b] = [L + 2, W - 14];
+  return <div className="chart" ref={ref}><svg width={W} height={H} role="img" aria-label={xl} onMouseLeave={() => setTip(null)}>
+    <g className="axes">{x.ticks.map((t) => <g key={t}><line x1={x(t)} x2={x(t)} y1={T} y2={H - B} /><text x={x(t)} y={H - B + 17} textAnchor="middle">{num(t)}</text></g>)}<path d={`M${L} ${H - B}H${W - 14}`} /><text className="name" x={(L + W) / 2} y={H - 5} textAnchor="middle">{xl}</text></g>
+    {mark && <><line x1={x(mark.value)} x2={x(mark.value)} y1={T - 4} y2={H - B} stroke="var(--ink)" strokeWidth={1.5} /><text className="name" x={x(mark.value)} y={T - 9} textAnchor="middle">{mark.label}</text></>}
+    {rows.map((r, i) => { const y = T + (i + 0.5) * rh, lo = r.lo === undefined ? null : x(r.lo), hi = r.hi === undefined ? null : x(r.hi);
+      return <g key={r.name} onMouseEnter={() => setTip({ x: x(r.value), y, body: <><b>{r.name}</b><span>{num(r.value, 4)}</span>{r.lo !== undefined && <span>90% interval: {num(r.lo, 4)} to {num(r.hi, 4)}</span>}</> })}><rect x={0} y={y - rh / 2} width={W} height={rh} fill="transparent" /><text x={L - 10} y={y + 4} textAnchor="end">{r.name}</text>
+        {lo !== null && hi !== null && <><line x1={Math.max(a, lo)} x2={Math.min(b, hi)} y1={y} y2={y} stroke={r.color} strokeWidth={2} strokeOpacity={0.55} />{lo < a && <path d={`M${a} ${y}l7 -4v8z`} fill={r.color} />}{hi > b && <path d={`M${b} ${y}l-7 -4v8z`} fill={r.color} />}</>}
+        <circle cx={x(r.value)} cy={y} r={5} fill={r.color} stroke="var(--card)" strokeWidth={2} /></g>; })}</svg><TipBox tip={tip} w={W} /></div>;
 }
 
 export function Hist({ counts, edges, name }: { counts: number[]; edges: number[]; name: string }) {

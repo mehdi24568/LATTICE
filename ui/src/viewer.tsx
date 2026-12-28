@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { raw, num, type Geometry } from "./lib";
+import { raw, num, useDark, type Geometry } from "./lib";
 import { seq, div } from "./charts";
 
 export type Overlay = {
@@ -35,7 +35,7 @@ function symbols(g: Geometry, support: string) {
 export function Viewer({ geometry, overlay, height = 420, support, laminate, motion, bare }: {
   geometry: Geometry; overlay?: Overlay | null; height?: number | string; support?: string; laminate?: boolean; motion?: Motion; bare?: boolean }) {
   const host = useRef<HTMLDivElement>(null), ctx = useRef<{ scene: THREE.Scene; cam: THREE.PerspectiveCamera; ctl: OrbitControls; group: THREE.Group; draw(): void; size: number } | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null), dark = useDark();
 
   useEffect(() => {
     const el = host.current!;
@@ -45,7 +45,6 @@ export function Viewer({ geometry, overlay, height = 420, support, laminate, mot
     r.setPixelRatio(Math.min(devicePixelRatio, 2));
     el.appendChild(r.domElement);
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color("#eef1ec");
     const cam = new THREE.PerspectiveCamera(32, 1, 0.01, 50);
     cam.up.set(0, 0, 1);
     scene.add(new THREE.HemisphereLight("#ffffff", "#8fa3a0", 2.1));
@@ -71,6 +70,12 @@ export function Viewer({ geometry, overlay, height = 420, support, laminate, mot
     return () => { o.disconnect(); ctl.dispose(); r.dispose(); r.domElement.remove(); ctx.current = null; };
   }, []);
 
+  useEffect(() => {
+    const c = ctx.current; if (!c) return;
+    c.scene.background = new THREE.Color(getComputedStyle(document.documentElement).getPropertyValue("--scene").trim());
+    c.draw();
+  }, [dark]);
+
   const frame = (reset = false) => {
     const c = ctx.current; if (!c) return;
     const s = Math.max(geometry.length, geometry.width);
@@ -94,13 +99,13 @@ export function Viewer({ geometry, overlay, height = 420, support, laminate, mot
       g.translate(-geometry.length / 2, -geometry.width / 2, 0);
       g.computeVertexNormals();
       const group = ctx.current.group;
-      group.add(new THREE.Mesh(g, new THREE.MeshStandardMaterial(laminate ? { color: "#3a484b", roughness: 0.42, metalness: 0.35 } : { color: "#2f7f88", roughness: 0.55, metalness: 0.15 })));
-      group.add(new THREE.LineSegments(new THREE.EdgesGeometry(g, 30), new THREE.LineBasicMaterial({ color: laminate ? "#111b1d" : "#0e3b43", transparent: true, opacity: 0.45 })));
+      group.add(new THREE.Mesh(g, new THREE.MeshStandardMaterial(laminate ? { color: dark ? "#8b9ca1" : "#3a484b", roughness: 0.42, metalness: 0.35 } : { color: dark ? "#3f9ba5" : "#2f7f88", roughness: 0.55, metalness: 0.15 })));
+      group.add(new THREE.LineSegments(new THREE.EdgesGeometry(g, 30), new THREE.LineBasicMaterial({ color: dark ? "#0b1316" : laminate ? "#111b1d" : "#0e3b43", transparent: true, opacity: 0.45 })));
       if (support) group.add(symbols(geometry, support));
       frame();
     }).catch((e) => { if (live) setError(e.message); }), 120);
     return () => { live = false; clearTimeout(t); };
-  }, [JSON.stringify(geometry), !!overlay, support, laminate]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [JSON.stringify(geometry), !!overlay, support, laminate, dark]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!ctx.current || !overlay) return;

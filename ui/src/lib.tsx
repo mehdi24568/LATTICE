@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 
 declare global {
   interface Window {
@@ -39,6 +39,20 @@ export const api = async <T = any,>(path: string, body?: unknown, method?: strin
 
 /** Requests about the demo itself, or explicitly to the user's own workspace. */
 export const appApi = async <T = any,>(path: string, body?: unknown): Promise<T> => (await raw(path, body, undefined, "app")).json();
+
+/* ---------------------------------------------------------------- theme */
+export type Theme = "system" | "light" | "dark";
+const night = matchMedia("(prefers-color-scheme:dark)"), watchers = new Set<() => void>();
+let choice: Theme = "system";
+const apply = () => { document.documentElement.dataset.theme = choice === "system" ? (night.matches ? "dark" : "light") : choice; watchers.forEach((f) => f()); };
+night.addEventListener("change", apply);
+apply();
+/** The choice is stored by the calculation service, because the address of this page changes with every start. */
+export const loadTheme = () => appApi<{ theme: Theme }>("/preferences").then((p) => { choice = p.theme; apply(); }, () => undefined);
+export const saveTheme = async (t: Theme) => { choice = t; apply(); await raw("/preferences", { theme: t }, "PUT", "app"); };
+const watch = (f: () => void) => { watchers.add(f); return () => { watchers.delete(f); }; };
+export const useDark = () => useSyncExternalStore(watch, () => document.documentElement.dataset.theme === "dark");
+export const useTheme = () => useSyncExternalStore(watch, () => choice);
 
 export async function download(path: string, name: string) {
   const url = URL.createObjectURL(await (await raw(path)).blob());

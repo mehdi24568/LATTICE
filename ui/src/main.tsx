@@ -1,26 +1,30 @@
-import { Component, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Component, Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Demo } from "./demo";
-import { api, appApi, AppCtx, setSpace, setUnits, type Ctx, type Design, type Dict, type Job, type Rec, type Space } from "./lib";
-import { Analyst, DatasetLab, GeometryStudio, OptimizationLab, Overview, PhysicsLab, ReliabilityLab, Reports, Settings, SimulationLab, SurrogateLab } from "./pages";
+import { api, appApi, AppCtx, loadTheme, setSpace, setUnits, type Ctx, type Design, type Dict, type Job, type Rec, type Space } from "./lib";
+import { Analyst, DatasetLab, GeometryStudio, OptimizationLab, Overview, PhysicsLab, ReliabilityLab, Reports, Settings, SimulationLab } from "./pages";
+import { ModelStudio, Planner } from "./studio";
 import { ValidationLab } from "./validation";
 import { Viewer } from "./viewer";
 import "./styles.css";
 
-const PAGES: [string, string, string, () => React.ReactNode][] = [
-  ["overview", "Overview", "Projects, verification and recent results", Overview],
-  ["geometry", "Geometry", "Define the panel and its material", GeometryStudio],
-  ["simulation", "Simulation", "Solve one panel with the frame model", SimulationLab],
-  ["dataset", "Dataset", "Sample and solve many designs", DatasetLab],
-  ["physics", "Physics", "Train a network on the plate equations", PhysicsLab],
-  ["surrogate", "Surrogates", "Compare models on designs they have not seen", SurrogateLab],
-  ["reliability", "Reliability", "See where predictions can be trusted", ReliabilityLab],
-  ["validation", "Validation Lab", "Compare predictions with specimens that were really tested", ValidationLab],
-  ["optimization", "Optimization", "Find feasible trade-offs", OptimizationLab],
-  ["reports", "Reports", "Assemble stored evidence", Reports],
-  ["analyst", "Analyst", "Explain results in words", Analyst],
-  ["settings", "Settings", "Components and storage", Settings],
+/** Pages by workflow: [group, [id, name, purpose, view]]. A group without a name has no heading. */
+const GROUPS: [string, [string, string, string, () => React.ReactNode][]][] = [
+  ["", [["overview", "Overview", "Projects, verification and recent results", Overview]]],
+  ["Design", [["geometry", "Geometry", "Define the panel and its material", GeometryStudio],
+    ["simulation", "Simulation", "Solve one panel with the frame model", SimulationLab]]],
+  ["Learn", [["dataset", "Dataset", "Sample and solve many designs", DatasetLab],
+    ["physics", "Physics network", "Train a network on the plate equations", PhysicsLab],
+    ["surrogate", "Model Studio", "Train, compare and question models that imitate the frame model", ModelStudio],
+    ["reliability", "Reliability", "See where predictions can be trusted", ReliabilityLab]]],
+  ["Decide", [["optimization", "Optimization", "Find feasible trade-offs", OptimizationLab],
+    ["validation", "Validation Lab", "Compare predictions with specimens that were really tested", ValidationLab],
+    ["experiment", "Experiment Planner", "Choose the next test or simulation by what it would teach", Planner]]],
+  ["Report", [["reports", "Reports", "Assemble stored evidence", Reports],
+    ["analyst", "Analyst", "Explain results in words", Analyst]]],
+  ["", [["settings", "Settings", "Appearance, components and storage", Settings]]],
 ];
+const PAGES = GROUPS.flatMap(([, p]) => p);
 const START: Design = { geometry: { topology: "orthogrid", length: 0.7, width: 0.6, nx: 7, ny: 6, strut_width: 0.004, depth: 0.015 }, material_id: "al6061t6", load: { pressure: 2000, support: "simply_supported" } };
 
 const Mark = () => <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 3h26v26H3zM3 16h26M16 3v26M3 3l26 26M29 3L3 29" /></svg>;
@@ -51,7 +55,9 @@ function useWorkspace() {
         setJobs(j);
         busy = j.some((x) => x.status === "queued" || x.status === "running");
         const now = new Set(j.filter((x) => x.status === "done").map((x) => x.id));
-        if (done.current && [...now].some((x) => !done.current!.has(x))) { setSel({}); refresh(); } // newest result becomes current
+        const fresh = done.current ? j.filter((x) => x.status === "done" && !done.current!.has(x.id)).map((x) => x.kind) : [];
+        // The newest result of the finished kind becomes current. Other choices, such as the dataset, stay as they are.
+        if (fresh.length) { setSel((s) => Object.fromEntries(Object.entries(s).filter(([k]) => !fresh.includes(k)))); refresh(); }
         done.current = now;
       } catch { /* the next poll reports recovery; user actions surface their own errors */ }
       if (live) t = window.setTimeout(poll, busy ? 700 : 1800);
@@ -90,7 +96,7 @@ function App({ page, space }: { page: string; space: Space }) {
   return <div className={space === "demo" ? "app borrowed" : "app"}><nav aria-label="Sections">
     <div className="brand"><Mark /><b>LATTICE</b></div>
     <a className="todemo" href="#demo/design">{space === "demo" ? "Back to guided demo" : "Guided demo"}</a>
-    {PAGES.map(([id, name]) => <a key={id} href={"#" + id} aria-current={id === cur[0] ? "page" : undefined}>{name}</a>)}
+    {GROUPS.map(([group, pages], i) => <Fragment key={i}>{group && <h2>{group}</h2>}{pages.map(([id, name]) => <a key={id} href={"#" + id} aria-current={id === cur[0] ? "page" : undefined}>{name}</a>)}</Fragment>)}
     <div className="running" role="status">{live ? <><b>{live.title}</b><progress max={live.total || 1} value={live.done} /></> : <span>No calculation running</span>}</div></nav>
     <main>{space === "demo" && <div className="spacebar"><span><b>Demo workspace.</b> This is the example study. Your own projects are stored separately.</span><a className="btn" href="#mine">Go to my workspace</a></div>}
       <header className="top"><div><h1>{cur[1]}</h1><p>{cur[2]}</p></div>{project && <span className="proj">{project.name}{dirty && ", unsaved changes"}</span>}</header>
@@ -133,4 +139,5 @@ class Guard extends Component<{ children: React.ReactNode }, { fault: string | n
     return <div className="wait"><p role="alert">This view stopped because of a fault in LATTICE. Your results are stored and safe. ({this.state.fault})</p><div><button className="btn" onClick={() => location.reload()}>Reload</button></div></div>;
   }
 }
+void loadTheme();
 createRoot(document.getElementById("root")!).render(<Guard><Root /></Guard>);

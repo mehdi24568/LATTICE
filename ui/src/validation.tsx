@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { C, Curves, Scatter, type Curve } from "./charts";
+import { Credibility } from "./studio";
 import { api, Button, download, Empty, JobBar, Num, num, Panel, pct, Picker, raw, Select, Stat, Table, Tabs, useApp, useCurrent, useLoad, useRecords, Warn, when, type Dict, type Rec } from "./lib";
 
 const KIND: Dict<string> = { SYNTHETIC_DEMO: "Synthetic, calculated by LATTICE", PUBLIC_EXPERIMENTAL: "Published measurements", USER_EXPERIMENTAL: "Your measurements" };
@@ -21,9 +22,9 @@ export function ValidationLab() {
     <div className="choices center"><Button kind="primary big" onClick={open}>Open the published beam tests</Button><button className="btn big" onClick={() => setImporting(true)}>Import your own tests</button></div>
     <p className="note">Tapia, Universidad de Talca, 2026, CC BY 4.0. The files are part of LATTICE, so nothing is downloaded or sent.</p></div></Panel>;
   if (!x || curves?.id !== x.id) return <p className="note" role="status">Reading measurements.</p>;
-  return <><div className="labbar"><Tabs label="View" value={view} onChange={setView} options={[["compare", "Compare with a model"], ["data", "Measured data"], ["history", "Saved comparisons"]]} />
+  return <><div className="labbar"><Tabs label="View" value={view} onChange={setView} options={[["compare", "Compare with a model"], ["data", "Measured data"], ["history", "Saved comparisons"], ["credibility", "Credibility"]]} />
     <div className="actions"><Picker kind="experiment" label="Data set" /><button className="btn" onClick={() => setImporting(true)}>Import tests</button>{!list?.some((r) => r.summary.example) && <Button onClick={open}>Open published tests</Button>}</div></div>
-    {view === "compare" ? <Compare key={x.id} x={x} curves={curves.curves} project={project} go={go} /> : view === "data" ? <Data key={x.id} x={x} curves={curves.curves} /> : <History open={(id) => { pick("validation", id); setView("compare"); }} />}</>;
+    {view === "compare" ? <Compare key={x.id} x={x} curves={curves.curves} project={project} go={go} /> : view === "credibility" ? <Credibility /> : view === "data" ? <Data key={x.id} x={x} curves={curves.curves} /> : <History open={(id) => { pick("validation", id); setView("compare"); }} />}</>;
 }
 
 /* ---------------------------------------------------------------- comparison */

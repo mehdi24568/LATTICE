@@ -58,7 +58,7 @@ module.exports = async ({ win, origin, home, writePdf, app }) => {
     out.checks.pdf_bad_id_refused = await js("window.lattice.savePdf('../x').then(() => false, () => true)");
     out.checks.token_required = (await fetch(origin + "/api/system")).status === 401;
     out.checks.api_with_token = await js("fetch('/api/system', { headers: { 'X-Lattice-Token': window.lattice.token } }).then((r) => r.status === 200)");
-    for (const p of ["overview", "geometry", "simulation", "dataset", "physics", "surrogate", "reliability", "validation", "optimization", "reports", "analyst", "settings"]) {
+    for (const p of ["overview", "geometry", "simulation", "dataset", "physics", "surrogate", "reliability", "validation", "optimization", "experiment", "reports", "analyst", "settings"]) {
       await js(`location.hash = "${p}"; 0`);
       await wait(p === "reliability" ? 4500 : 1800);
       for (let i = 0; i < 30 && (await js("document.querySelector('main').innerText.length")) < 100; i++) await wait(300);
