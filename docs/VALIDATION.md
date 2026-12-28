@@ -1,13 +1,14 @@
 # Validation
 
-Four kinds of evidence are kept apart throughout. Only the last one says anything about reality, and LATTICE has none.
+Four kinds of evidence are kept apart throughout. Only the last one says anything about reality, and LATTICE has very little
+of it.
 
 | Kind | Question | Status |
 |---|---|---|
 | Numerical verification | Does the solver solve its equations correctly? | Done, section 1 |
 | Cross-model comparison | Do the surrogates and the network reproduce the solver? | Measured, sections 2 to 4 |
 | Synthetic benchmark | Does the search find good designs, judged by the solver? | Measured, section 5 |
-| Experimental validation | Does any of it match a real panel? | **Not done. No physical experiment was made.** |
+| Comparison with experiments | Does any of it match a real part? | **Panels: not done.** Printed PLA beams in bending: one published data set, in [EXPERIMENTAL_VALIDATION.md](EXPERIMENTAL_VALIDATION.md). |
 
 Two studies are reported. Sections 1 to 5 describe the aluminium orthogrid study. Section 6 describes the composite
 triangular-grid study that ships with the guided demo. The model rankings of the two differ in places, which shows how
@@ -194,11 +195,12 @@ comparisons with it describe this example and not a general saving.
 - Surrogates cover one lattice, material, pressure and support type at a time. Datasets are always simply supported.
 - Dataset results above half the depth in deflection or above yield are kept but flagged, since linear theory
   overestimates there.
+- The only comparison with measurements covers small printed beams with stocky struts, a different structure and material.
 - Both studies are synthetic: training data and reference come from the same frame model.
 - Six variables and a few hundred designs is a small problem. Nothing here shows how the methods scale to more.
 - CalculiX was not available, so no comparison with a general-purpose solver was made.
 - Tested on one Windows 11 computer and on GitHub's Windows machines. On the computer, a fresh clone was set up there through `LATTICE.cmd demo`, with an empty home folder
   and empty download caches. Setup took 7 minutes, the demo opened, and all tests and the quick aluminium study passed.
-  Python and Node.js were already installed there. On a [new GitHub machine](https://github.com/mehdi24568/lattice/actions/runs/52238525141), setup, all tests and all 26 benchmarks
+  Python and Node.js were already installed there. On a [new GitHub machine](https://github.com/mehdi24568/LATTICE/actions/runs/52238525141), setup, all tests and all 26 benchmarks
   passed as well. The winget step of setup has not been run anywhere.
 - The PINN supports CUDA in code, but that path has not been run.

@@ -1,6 +1,7 @@
 # Contributing
 
-Bug reports, questions about the methods and evidence that a result is wrong are all welcome as issues.
+Bug reports, questions about the methods and evidence that a result is wrong are all welcome as issues. The most useful
+contribution is **test data of real lattice panels**, with measured dimensions.
 
 Code contributions are welcome too. Open an issue before a large change. Under section 5 of the [licence](LICENSE), anything
 you submit for inclusion is offered under Apache-2.0 unless you state otherwise.
@@ -39,8 +40,11 @@ Follow [docs/INSTALL.md](docs/INSTALL.md) without `-NoOptional`, since the tests
    part of every dataset's identity. Then calculate the demo study again with
    `examples/composite-panel/build_study.py`; a test fails until its numbers match the solver.
 6. **Keep the page isolated.** The interface must not gain access to files, commands or Node.js.
-7. **Commit no results.** Datasets, databases, trained models and personal paths stay out of the repository. The one
-   exception is the demo study in `examples/composite-panel`, which is only ever written by its script.
+7. **Commit no results.** Datasets, databases, trained models and personal paths stay out of the repository. The exceptions are
+   the demo study in `examples/composite-panel` and published measurements in `examples/experiments`, each written only by its
+   script.
+8. **Measured means measured.** Never label calculated data as experimental. Published measurements need a licence that
+   allows sharing, their source, and a list of known issues.
 
 ## Branches
 

@@ -1,24 +1,29 @@
 """Application services: every calculation the UI, CLI and tests use, with persistence."""
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import os
 import pickle
 import platform
+import re
 import shutil
 import sys
 import time
 from dataclasses import asdict
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
 from . import SOLVER_VERSION, __version__
 from . import data as D
-from . import ml, optimize, pinn, verification
+from . import experiments as X
+from . import ml, optimize, pinn, validation, verification
 from .core import export as cad
 from .core import solid
+from .core.coupons import specimen
 from .core.geometry import PanelGeometry
 from .core.materials import LIBRARY, Material
 from .core.panel import OUTPUTS, LoadCase, analyze, config_dict, mesh_study
@@ -31,6 +36,8 @@ SAMPLE = {
                             "strut_width": 0.004, "depth": 0.015},
                "material_id": "al6061t6", "load": {"pressure": 2000.0, "support": "simply_supported"}},
 }
+
+EXAMPLE = Path(__file__).resolve().parents[2] / "examples" / "experiments" / "talca-pla-beams"
 
 
 class Services:
@@ -87,9 +94,35 @@ class Services:
 
     def save_project(self, name, design, description="", rid=None):
         self._design(design)
-        created = self.store.get(rid, "project")["summary"].get("sample", False) if rid else False
-        return self.store.get(self.store.put("project", name.strip()[:120] or "Untitled", {
-            "description": description[:2000], "design": design, "sample": created}, rid=rid), "project")
+        old = self.store.get(rid, "project")["summary"] if rid else {}
+        if old and not self.revisions(rid):  # projects saved before revisions existed keep their first design
+            self._revise(rid, old["design"], 1)
+        rid = self.store.put("project", name.strip()[:120] or "Untitled", {
+            "description": description[:2000], "design": design, "sample": old.get("sample", False)}, rid=rid)
+        past = self.revisions(rid)
+        if not past or past[0]["summary"]["design"] != design:
+            self._revise(rid, design, past[0]["summary"]["number"] + 1 if past else 1)
+        return self.store.get(rid, "project")
+
+    def _revise(self, project, design, number):
+        return self.store.put("revision", f"Revision {number}", {"design": design, "number": number}, project)
+
+    def revisions(self, project):
+        """Saved designs of a project, newest first. A revision is never changed after it is written."""
+        return sorted(self.store.list("revision", project, 10**6), key=lambda r: -r["summary"]["number"])
+
+    def history(self, project):
+        """Everything recorded under a project, newest first, with the inputs each result came from."""
+        self.store.get(project, "project")
+        rev = self.revisions(project)
+        number = lambda d: next((r["summary"]["number"] for r in rev if r["summary"]["design"] == d), None)
+        rows = [{k: r[k] for k in ("id", "kind", "name", "created", "refs")}
+                | {"revision": number(r["summary"].get("design")), "solver": r["summary"].get("solver") or
+                   (r["summary"].get("diagnostics") or {}).get("solver")} for r in self.store.list(project=project)]
+        return {"revisions": rev, "records": rows}
+
+    def backup(self):
+        return self.store.backup(self.store.home / "backups" / f"lattice-{time.strftime('%Y%m%d-%H%M%S')}.zip")
 
     def sample_project(self):
         for p in self.store.list("project"):
@@ -97,6 +130,7 @@ class Services:
                 return p
         rid = self.store.put("project", SAMPLE["name"], {
             "description": SAMPLE["description"], "design": SAMPLE["design"], "sample": True})
+        self._revise(rid, SAMPLE["design"], 1)
         return self.store.get(rid)
 
     # ------------------------------------------------------------ geometry and simulation
@@ -156,7 +190,8 @@ class Services:
         (f / "manifest.json").write_text(json.dumps({"id": rid, **man}, indent=2, default=str), "utf-8")
         ins = D.inspect(df, cfg.bounds)
         self.store.put("dataset", name, {k: man[k] for k in ("counts", "splits", "version", "duration_s",
-                       "designs_per_second", "workers")} | {"config": man["config"], "ood_bounds": man["ood_bounds"]},
+                       "designs_per_second", "workers")} | {"config": man["config"], "ood_bounds": man["ood_bounds"],
+                          "evidence": "SYNTHETIC_DEMO"},
                        project, body={"manifest": man, "inspection": ins}, rid=rid)
         return {"id": rid}
 
@@ -367,6 +402,147 @@ class Services:
                  **{f"violation_{k}": v for k, v in c["violations"].items()}} for c in r["candidates"]]
         return pd.DataFrame(rows).to_csv(index=False)
 
+    # ------------------------------------------------------------ measured data
+    def _incoming(self):
+        return self.store.home / "incoming"
+
+    def receive(self, name, data: bytes):
+        """Keep an uploaded measurement file until its import is accepted, and describe its content."""
+        name = Path(name.replace("\\", "/")).name
+        suffix = Path(name).suffix.lower()
+        if suffix not in (".csv", ".tsv", ".txt", ".xlsx"):
+            raise ValueError("supported measurement files are .csv, .tsv, .txt and .xlsx")
+        if not data:
+            raise ValueError("the file is empty")
+        if len(data) > X.MAX_BYTES:
+            raise ValueError(f"files are limited to {X.MAX_BYTES // 10**6} MB")
+        token = hashlib.sha256(data).hexdigest() + suffix
+        p = self._incoming() / token
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(data)
+        return {"token": token, "name": name, "bytes": len(data), "sha256": token[:64], **X.inspect(p)}
+
+    def _received(self, s):
+        t = str(s.get("file") or "")
+        p = self._incoming() / t
+        if not re.fullmatch(r"[0-9a-f]{64}\.(csv|tsv|txt|xlsx)", t) or not p.exists():
+            raise ValueError("choose the measurement file again; it is no longer held")
+        return p
+
+    def check_experiment(self, payload):
+        return X.report(X.prepare(payload, self._received))
+
+    def add_experiment(self, payload, project=None, accept_warnings=False):
+        p = X.prepare(payload, self._received)
+        if p["warnings"] and not accept_warnings:
+            raise ValueError(f"this import has {len(p['warnings'])} warnings; review and accept them first")
+        rid = X.save(self.store, p, project, payload.get("name"))
+        for s in payload["series"]:
+            self._received(s).unlink(missing_ok=True) if (self._incoming() / str(s["file"])).exists() else None
+        return self.store.get(rid, body=True)
+
+    def example_experiment(self):
+        """The published beams shipped with LATTICE, imported once through the same checks as any other file."""
+        for r in self.store.list("experiment"):
+            if r["summary"].get("example") == "talca-pla-beams":
+                return self.store.get(r["id"], body=True)
+        doc = json.loads((EXAMPLE / "experiment.json").read_text("utf-8"))
+        p = X.prepare(doc, lambda s: EXAMPLE / Path(s["file"]).name)
+        return self.store.get(X.save(self.store, p, extra={"example": "talca-pla-beams"}), body=True)
+
+    def _measurements(self, rid):
+        key = ("experiment", rid)
+        if key not in self._cache:
+            rec = self.store.get(rid, "experiment", body=True)
+            df = pd.read_parquet(self.store.folder(rid) / "measurements.parquet")
+            self._cache[key] = (rec, {k: g for k, g in df.groupby("specimen", sort=False)})
+        return self._cache[key]
+
+    def experiment_curves(self, rid):
+        """Thinned curves and the measured properties of every specimen."""
+        rec, tables = self._measurements(rid)
+        out = []
+        for s in rec["body"]["series"]:
+            for i in s["specimens"]:
+                t = tables[i]
+                try:
+                    m = validation.measure(t[s["x"]], t[s["y"]])
+                except ValueError as e:
+                    m = {"error": str(e)}
+                out.append({"specimen": i, "series": s["id"], "x": s["x"], "y": s["y"], "curve": X.thin(t, s["x"], s["y"]), "measured": m})
+        return {"id": rid, "curves": out}
+
+    def experiment_csv(self, rid):
+        self.store.get(rid, "experiment")
+        df = pd.read_parquet(self.store.folder(rid) / "measurements.parquet")
+        return df[["specimen", *[c for c in df if c != "specimen"]]].rename(
+            columns={k: f"{k}_{u}" for k, u in X.SI.items() if u != "-"}).to_csv(index=False)
+
+    def validate(self, config, project=None, progress=lambda *a: None, cancelled=lambda: False):
+        c = {"nu": 0.35, "nu_half": 0.05, "strut_tolerance": 0.0, "window": validation.WINDOW, "solid": False, "specimens": None, **config}
+        rec, tables = self._measurements(c["experiment"])
+        body = rec["body"]
+        series, records = {s["id"]: s for s in body["series"]}, {s["id"]: s for s in body["specimens"]}
+        if c["series"] not in series:
+            raise ValueError("choose a test series")
+        test = series[c["series"]]
+        ids = c["specimens"] or test["specimens"]
+        if set(ids) - set(test["specimens"]):
+            raise ValueError("a chosen specimen is not in the test series")
+        if not 0 < c["nu"] < 0.5 or not 0 <= c["nu_half"] <= 0.2 or not 0 <= c["strut_tolerance"] <= 0.01:
+            raise ValueError("Poisson's ratio, its range or the size tolerance is out of range")
+        curve = lambda i: (tables[i][series[records[i]["series"]]["x"]], tables[i][series[records[i]["series"]]["y"]])
+        cal, progress_note = c.get("calibration") or {}, "calibrating"
+        progress(0, 3, progress_note)
+        if cal.get("series"):
+            items = []
+            for k in cal["series"]:
+                s = series.get(k)
+                if s is None or not s["model"]:
+                    raise ValueError("a calibration series needs a specimen model")
+                if (s.get("material") or "") != (test.get("material") or ""):
+                    raise ValueError(f"calibration material {s.get('material')!r} differs from the tested material {test.get('material')!r}")
+                items += [(i, s.get("orientation") or s["name"], specimen(s["model"], records[i]["geometry"]), *curve(i)) for i in s["specimens"]]
+            if {i[0] for i in items} & set(ids):
+                raise ValueError("a specimen used for calibration cannot also be tested")
+            calibration = validation.calibrate(items, c["nu"], c["window"])
+        else:
+            if cal.get("material_id"):
+                m = self.material(cal["material_id"])
+                if m.kind != "isotropic":
+                    raise ValueError("laminate materials are not supported in the Validation Lab yet; the specimen models are isotropic")
+                cal = {**cal, "modulus": m.E, "source": f"{m.name}: {m.source}"}
+            if not cal.get("modulus") or cal["modulus"] <= 0:
+                raise ValueError("choose calibration specimens, or enter a modulus with its source")
+            if not str(cal.get("source") or "").strip():
+                raise ValueError("an entered modulus needs its source")
+            u = cal.get("relative_uncertainty")
+            if u is None or not 0 <= u <= 1:
+                raise ValueError("an entered modulus needs its relative standard uncertainty (0 to 1)")
+            calibration = {"modulus": float(cal["modulus"]), "relative_uncertainty": float(u), "source": cal["source"]}
+        sol = None
+        if c["solid"] and test["model"] == "lattice_beam":
+            progress(1, 3, "3D solid model, about half a minute")
+            sol = solid.solve_cubic_beam(specimen("lattice_beam", test["description"]["geometry"]), c["nu"])
+        progress(2, 3, "comparing")
+        r = validation.run(test, [records[i] for i in ids], curve, calibration, body["metadata"], nu=c["nu"], nu_half=c["nu_half"],
+                           strut_tol=c["strut_tolerance"], window=tuple(c["window"]), solid=sol)
+        r |= {"calibration": calibration, "config": c, "series": {k: test[k] for k in ("id", "name", "x", "y", "material", "manufacturing", "loading", "notes")},
+              "source": {**{k: body["metadata"][k] for k in ("title", "source_url", "authors", "licence", "version", "known_issues", "measurement_method")},
+                         "evidence": rec["summary"]["evidence"], "content": rec["summary"]["version"]},
+              "curves": {i: X.thin(tables[i], test["x"], test["y"]) for i in ids},
+              "software": {"version": __version__, "solver": SOLVER_VERSION}}
+        roles = {"calibration": [q["specimen"] for q in calibration.get("specimens", [])], "test": list(ids)}
+        r["roles"] = roles
+        name = c.get("name") or f"{test['name']}: {'no model' if r['prediction'] is None else f'{100 * r['errors']['stiffness_error']:+.0f}% stiffness'}"
+        rid = self.store.put("validation", name[:160], {
+            "evidence": rec["summary"]["evidence"], "series": test["name"], "specimens": len(ids), "status": r["applicability"]["status"],
+            "stiffness_error": (r["errors"] or {}).get("stiffness_error"), "coverage": (r["errors"] or {}).get("coverage"),
+            "modulus": calibration["modulus"], "solver": SOLVER_VERSION}, project,
+            {"experiment": rec["id"], "experiment_version": rec["summary"]["version"]}, r)
+        progress(3, 3)
+        return {"id": rid}
+
     # ------------------------------------------------------------ meta
     def meta(self):
         from .core.geometry import LIMITS, TOPOLOGIES
@@ -374,4 +550,5 @@ class Services:
                 "variables": D.VARIABLES, "units": D.UNITS, "topologies": TOPOLOGIES, "limits": LIMITS,
                 "default_bounds": D.DEFAULT_BOUNDS, "models": [
                     {**asdict(ml.SPECS[m]), "targets": ml.supported_targets(m)} for m in ml.available_models()],
-                "objectives": list(optimize.OBJECTIVES)}
+                "objectives": list(optimize.OBJECTIVES), "evidence": X.EVIDENCE,
+                "experiment_units": X.UNITS, "specimen_models": X.MODELS, "metrics": validation.METRICS}

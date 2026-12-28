@@ -19,6 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from . import analyst, report
 from .demo import Demo, NotStarted
+from .experiments import integrity
 from .services import Services
 from .store import NotFound, clean
 
@@ -142,10 +143,41 @@ class RobustIn(Body):
     samples: int = Field(60, ge=20, le=500)
 
 
+class CalibrationIn(Body):
+    series: list[str] = []
+    modulus: float | None = None
+    material_id: str | None = None
+    relative_uncertainty: float | None = None
+    source: str = ""
+
+
+class ValidationIn(Body):
+    experiment: str
+    series: str
+    specimens: list[str] | None = None
+    calibration: CalibrationIn
+    nu: float = 0.35
+    nu_half: float = 0.05
+    strut_tolerance: float = 0.0
+    window: tuple[float, float] = (0.2, 0.4)
+    solid: bool = False
+    name: str | None = Field(None, max_length=160)
+    project: str | None = None
+
+
+class ExperimentIn(Body):
+    evidence: Literal["PUBLIC_EXPERIMENTAL", "USER_EXPERIMENTAL"]
+    metadata: dict
+    series: list[dict] = Field(min_length=1, max_length=60)
+    name: str | None = Field(None, max_length=160)
+    project: str | None = None
+    accept_warnings: bool = False
+
+
 class ReportIn(Body):
     title: str = Field(min_length=1, max_length=160)
     project: str | None = None
-    records: dict[Literal["project", "simulation", "dataset", "pinn", "optimization", "robustness", "verification"], str]
+    records: dict[Literal["project", "simulation", "dataset", "pinn", "optimization", "robustness", "verification", "validation"], str]
     model: str | None = None
     candidates: list[str] = Field([], max_length=3)
 
@@ -198,6 +230,48 @@ def routes(svc) -> APIRouter:
     @r.put("/projects/{rid}")
     def save_project(rid: str, b: ProjectIn):
         return ok(svc.save_project(b.name, b.design.model_dump(), b.description, rid))
+
+    @get("/projects/{rid}/history")
+    def history(rid: str):
+        return ok(svc.history(rid))
+
+    @post("/backup")
+    def backup():
+        return job("backup", "Back up all results", lambda p, c: svc.backup())
+
+    @post("/experiments/files")
+    async def experiment_file(request: Request, name: str):
+        return ok(svc.receive(name, await request.body()))
+
+    @post("/experiments/example")
+    def experiment_example():
+        return ok(svc.example_experiment())
+
+    @post("/experiments/check")
+    def experiment_check(b: ExperimentIn):
+        return ok(svc.check_experiment(b.model_dump()))
+
+    @post("/experiments")
+    def experiment(b: ExperimentIn):
+        return ok(svc.add_experiment(b.model_dump(exclude={"project", "accept_warnings"}), b.project, b.accept_warnings))
+
+    @get("/experiments/{rid}/curves")
+    def experiment_curves(rid: str):
+        return ok(svc.experiment_curves(rid))
+
+    @get("/experiments/{rid}/integrity")
+    def experiment_integrity(rid: str):
+        return ok(integrity(svc.store, rid))
+
+    @get("/experiments/{rid}/measurements.csv")
+    def experiment_csv(rid: str):
+        return PlainTextResponse(svc.experiment_csv(rid), media_type="text/csv")
+
+    @post("/validations")
+    def validations(b: ValidationIn):
+        svc.store.get(b.experiment, "experiment")
+        c = b.model_dump(exclude={"project"})
+        return job("validation", "Compare model with measurements", lambda p, x: svc.validate(c, b.project, p, x), b.project)
 
     @post("/geometry")
     def geometry(b: GeometryIn):

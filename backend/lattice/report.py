@@ -19,6 +19,9 @@ VALIDITY = [
     ("Experimental validation", "Do results agree with physical measurements? None has been performed. "
      "No result in this report is validated by experiment."),
 ]
+COMPARED = ("Experimental validation", "Do results agree with physical measurements? Only for the specimens in the section "
+            "\"Comparison with measurements\", under their test conditions. That comparison does not validate any other "
+            "structure, material or load in this report.")
 SCALE = {"m": (1e3, "mm"), "Pa": (1e-6, "MPa"), "N/m": (1e-3, "kN/m")}
 
 
@@ -33,7 +36,7 @@ def pct(v):
 
 
 def collect(svc, ids: dict) -> dict:
-    """ids: any of project, simulation, dataset, pinn, optimization, robustness, verification."""
+    """ids: any of project, simulation, dataset, pinn, optimization, robustness, verification, validation."""
     out = {}
     for kind, rid in ids.items():
         if rid:
@@ -132,8 +135,11 @@ def sections(rec, analyst=None):
                *[fmt(k, c["outputs"][k]) for k in OUTPUTS if k != "compliance"]] for c in pf])]))
     if "robustness" in rec and not rec.get("chosen"):
         S.append(robustness_section(rec["robustness"]))
+    if "validation" in rec:
+        S += validation_sections(rec["validation"])
     S.append(provenance_section(rec))
-    S.append(("Three kinds of validity", "Assumptions", [("table", ["Question", "Status"], [list(v) for v in VALIDITY])]))
+    kinds = [*VALIDITY[:2], COMPARED if "validation" in rec else VALIDITY[2]]
+    S.append(("Three kinds of validity", "Assumptions", [("table", ["Question", "Status"], [list(v) for v in kinds])]))
     if analyst:
         S.append(("Analyst commentary", "AI interpretation", [
             ("p", f"Written by {analyst['source']}. {analyst['summary']}"),
@@ -148,6 +154,99 @@ def robustness_section(rec):
         f"solutions stayed feasible (95% interval {pct(r['feasible_ci95'][0])} to {pct(r['feasible_ci95'][1])}). "
         f"Assumed scatter: stiffness {pct(a['stiffness_cv'])}, load {pct(a['load_cv'])}, section "
         f"{a['tolerance_m']*1e3:.2f} mm ({a['note']}).")])
+
+
+WHERE = {"inside": "Inside the domain", "near": "Near the boundary of the domain", "outside": "Outside the domain"}
+CATEGORY = {"PUBLIC_EXPERIMENTAL": "Published measurements", "USER_EXPERIMENTAL": "Measurements supplied by the user"}
+
+
+def validation_sections(rec):
+    """Measured, calibrated, predicted and assumed values in separate tables."""
+    b = rec["body"]
+    src, cal, app, series = b["source"], b["calibration"], b["applicability"], b["series"]
+    bend = series["y"] == "force"
+    k_unit = lambda v: f"{v / 1e3:.4g} N/mm" if bend else f"{v / 1e6:.4g} kPa/mm"
+    y_unit = lambda v: f"{v:.4g} N" if bend else f"{v / 1e3:.4g} kPa"
+    signed = lambda v: "n/a" if v is None else f"{100 * v:+.1f}%"
+    S = [("Measured specimens", CATEGORY[src["evidence"]], [
+        ("p", f"{src['title']}. {src['authors'] or 'Author not recorded'}. {src['source_url'] or 'No public source'}. "
+              f"Licence: {src['licence'] or 'not recorded'}. Content version {src['content']}."),
+        ("table", ["Item", "As recorded"], [
+            ["Series", series["name"]], ["Material", series["material"] or "not recorded"],
+            ["Manufacturing", series["manufacturing"] or "not recorded"], ["Loading", series["loading"] or "not recorded"],
+            ["Measurement", src["measurement_method"] or "not recorded"], ["Notes", series["notes"] or "none"]]),
+        *[("p", "Known issue: " + i) for i in src["known_issues"] or []]])]
+    S.append(("Model applicability", "Assumptions", [
+        ("p", f"{WHERE[app['status']]}. The least favourable line decides."),
+        ("table", ["Check", "Status", "This case", "Rule"],
+         [[c["check"], WHERE[c["status"]], c["value"], c["rule"]] for c in app["checks"]])]))
+    if b["prediction"] is None:
+        S.append(("Comparison with measurements", "Measured", [
+            ("p", b["statement"]), ("table", ["Specimen", "Measured stiffness", "Measured peak"],
+                                    [[r["specimen"], k_unit(r["stiffness"]), y_unit(r["peak"])] for r in b["measured"]])]))
+        return S
+    p, e, ms = b["prediction"], b["errors"], b["measured_summary"]
+    if cal.get("specimens"):
+        S.append(("Material calibration", "Measured, then fitted", [
+            ("p", f"Young's modulus {cal['modulus'] / 1e9:.3f} GPa from {cal['n']} specimens that are not tested below "
+                  f"(standard deviation {cal['sd'] / 1e9:.3f} GPa)."),
+            ("table", ["Group", "Mean modulus"], [[g, f"{v / 1e9:.3f} GPa"] for g, v in cal["groups"].items()])]))
+    else:
+        S.append(("Material input", "User input", [
+            ("p", f"Young's modulus {cal['modulus'] / 1e9:.4g} GPa, relative standard uncertainty "
+                  f"{pct(cal['relative_uncertainty'])}. Source: {cal['source']}.")]))
+    S.append(("Comparison with measurements", "Measured and calculated", [
+        ("p", b["statement"]), ("svg", comparison_svg(b)),
+        ("table", ["Specimen", "Measured stiffness", "Predicted stiffness", "Error", "Inside 90% interval", "Load RMSE", "Shape error", "Measured peak"],
+         [[r["specimen"], k_unit(r["measured"]["stiffness"]), k_unit(r["predicted"]), signed(r["stiffness_error"]), "yes" if r["covered"] else "no",
+           pct(r["relative_rmse"]), pct(r["shape_error"]), y_unit(r["measured"]["peak"])] for r in b["specimens"]]),
+        ("table", ["Model", "Predicted stiffness", "Error against the measured mean"],
+         [[m["name"], k_unit(m["stiffness"]), signed(m["error"])] for m in b["models"]]),
+        *([("p", b["solid_note"])] if b.get("solid_note") else []), ("p", b["surrogates"])]))
+    c = b["config"]
+    basis = {"modulus": "scatter between calibration specimens" if cal.get("specimens") else "entered by the user",
+             "poisson_ratio": f"assumed range {c['nu'] - c['nu_half']:.2f} to {c['nu'] + c['nu_half']:.2f}",
+             "section_size": f"assumed tolerance of {1e3 * c['strut_tolerance']:.3g} mm, not measured"}
+    S.append(("Uncertainty of the prediction", "Estimated uncertainty", [
+        ("p", f"Predicted {k_unit(p['stiffness'])}, 90% interval {k_unit(p['lo'])} to {k_unit(p['hi'])}. {pct(e['coverage'])} of the measured "
+              f"specimens lie inside. The interval covers the inputs listed here, not errors of the model itself. Measured mean "
+              f"{k_unit(ms['mean'])}" + (f", specimen standard deviation {k_unit(ms['sd'])}." if ms["sd"] is not None else ".")),
+        ("table", ["Input", "Relative standard uncertainty", "Basis"],
+         [[n.replace("_", " "), pct(v), basis[n]] for n, v in p["parts"].items()])]))
+    S.append(("How the errors are defined", "Record keeping", [
+        ("table", ["Metric", "Meaning"], [[k.replace("_", " "), v] for k, v in b["metrics"].items()])]))
+    return S
+
+
+def comparison_svg(b, W=720, H=330):
+    """Measured curves with the predicted line and its interval, both starting at the compensated origin."""
+    bend = b["series"]["y"] == "force"
+    ky = 1.0 if bend else 1e-3
+    toe = {r["specimen"]: r["measured"]["toe"] for r in b["specimens"]}
+    end = max(r["measured"]["linear_limit"] for r in b["specimens"])
+    xmax = 1.6 * end
+    curves = {i: [((x - toe[i]) * 1e3, y * ky) for x, y in zip(c["x"], c["y"]) if 0 <= x - toe[i] <= xmax]
+              for i, c in b["curves"].items()}
+    p = b["prediction"]
+    top = 1.05 * max([p["hi"] * end * ky, *[y for c in curves.values() for _, y in c]])
+    X = lambda v: 60 + v / (xmax * 1e3) * (W - 80)
+    Y = lambda v: H - 46 - v / top * (H - 84)
+    line = lambda k: f"L{X(end * 1e3):.1f} {Y(k * end * ky):.1f}"
+    o = [f'<svg viewBox="0 0 {W} {H}" role="img" aria-label="Measured and predicted curves">',
+         f'<path d="M{X(0):.1f} {Y(0):.1f}{line(p["lo"])}{line(p["hi"])}z" fill="#0090a0" fill-opacity=".16"/>']
+    o += ['<path d="M' + "L".join(f"{X(x):.1f} {Y(y):.1f}" for x, y in c)
+          + '" fill="none" stroke="#b07a1e" stroke-width="1.2" stroke-opacity=".7"/>' for c in curves.values() if c]
+    o.append(f'<path d="M{X(0):.1f} {Y(0):.1f}{line(p["stiffness"])}" fill="none" stroke="#0090a0" stroke-width="2.4"/>')
+    o.append(f'<path d="M60 30V{H-46}H{W-20}" fill="none" stroke="#8a938f"/>')
+    for i in range(1, 6):
+        a, c = xmax * 1e3 * i / 5, top * i / 5
+        o.append(f'<text x="{X(a):.0f}" y="{H-30}" text-anchor="middle">{a:.3g}</text>'
+                 f'<text x="54" y="{Y(c)+4:.0f}" text-anchor="end">{c:.3g}</text>')
+    o.append(f'<path d="M120 12h22" stroke="#b07a1e" stroke-width="2"/><text x="148" y="16">Measured, {len(curves)} specimens</text>'
+             f'<path d="M320 12h22" stroke="#0090a0" stroke-width="2.4"/><text x="348" y="16">Predicted with 90% interval, straight part only</text>'
+             f'<text x="{W/2:.0f}" y="{H-8}" text-anchor="middle">Displacement after toe compensation (mm)</text>'
+             f'<text x="4" y="16">{"Load (N)" if bend else "Pressure (kPa)"}</text></svg>')
+    return "".join(o)
 
 
 def chosen_section(b, chosen):

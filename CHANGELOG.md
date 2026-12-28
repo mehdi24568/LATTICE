@@ -3,6 +3,19 @@
 The project follows [Semantic Versioning](https://semver.org/). Versions below 1.0 may change file formats and interfaces.
 The solver has its own version, currently `frame-1.0.0`, which is part of every dataset's identity.
 
+## Unreleased
+
+- Validation Lab: import of measured curves with a quality report, prediction from separately measured material, comparison,
+  applicability and saved results
+- Published bending tests of printed PLA beams as an example, under CC BY 4.0
+- Frame models of cubic and BCC beams with skins, and a 3D solid check for the cubic one
+- Every data set shows whether it is calculated, published or imported by the user
+- Design revisions, lineage of results, backup and restore
+- Commands `validate`, `backup` and `restore`; `scripts/sbom.py` lists dependencies, licences and known vulnerabilities
+- Capability audit, model benchmark on measured data, test programme, deployment review and research plan
+
+The panel solver gives the same results as before and keeps its version, `frame-1.0.0`.
+
 ## 0.1.0 (2026-12-28)
 
 First public version, released under the Apache License 2.0.

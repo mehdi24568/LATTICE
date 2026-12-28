@@ -113,6 +113,31 @@ export function Lines({ x: xv, lines, xl, yl, logX, logY, height = 280, shade, s
     <TipBox w={W} tip={at === null || xv[at] === undefined ? null : { x: x(xv[at]), y: 40, body: <><b>{xl}: {num(xv[at], 4)}</b>{lines.map((l) => <span key={l.name}><i style={{ background: l.color }} />{l.name}: {num(l.y[at], 4)}</span>)}</> }} /></div>;
 }
 
+export type Curve = { name: string; color: string; points: [number, number][]; bold?: boolean; dash?: boolean; dots?: boolean };
+/** Curves that each have their own x values, such as test records. Hovering names the nearest curve. */
+export function Curves({ curves, xl, yl, height = 280, zero, band, legend, ticks }: {
+  curves: Curve[]; xl: string; yl: string; height?: number; zero?: boolean; band?: { color: string; points: [number, number][] }; legend?: { name: string; color: string; dash?: boolean }[]; ticks?: string[] }) {
+  const [ref, W] = useWidth(), [tip, setTip] = useState<Tip>(null), [hot, setHot] = useState<string | null>(null), L = 60, B = 40, T = 26, H = height;
+  const all = [...curves.flatMap((c) => c.points), ...(band?.points ?? [])], x = scale(all.map((p) => p[0]), L, W - 14, false, 0.02), y = scale([...all.map((p) => p[1]), ...(zero ? [0] : [])], H - B, T);
+  if (ticks) x.ticks = [];
+  const d = (p: [number, number][]) => "M" + p.map(([a, b]) => `${x(a).toFixed(1)} ${y(b).toFixed(1)}`).join("L"), lit = [...curves].sort((a, b) => +!!a.bold - +!!b.bold || +(a.name === hot) - +(b.name === hot));
+  return <div className="chart" ref={ref}>{legend && legend.length > 1 && <Legend items={legend} />}
+    <svg width={W} height={H} onMouseLeave={() => { setTip(null); setHot(null); }} onMouseMove={(e) => {
+      const r = e.currentTarget.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top;
+      let best = 1600, t: Tip = null, n: string | null = null; // within 40 pixels
+      for (const c of curves) for (const [a, b] of c.points) { const q = (x(a) - px) ** 2 + (y(b) - py) ** 2; if (q < best) { best = q; n = c.name; t = { x: x(a), y: y(b), body: <><b>{c.name}</b><span>{ticks ? "" : `${xl}: ${num(a, 4)}`}</span><span>{yl}: {num(b, 4)}</span></> }; } }
+      setTip(t); setHot(n);
+    }}>
+      <Axes {...{ x, y, W, H, L, B, T, xl, yl }} />
+      {ticks?.map((t, i) => <text key={t} x={x(i + 1)} y={H - B + 17} textAnchor="middle">{t}</text>)}
+      {band && <path d={d(band.points) + "Z"} fill={band.color} fillOpacity={0.16} />}
+      {zero && <line className="ref" x1={L} x2={W - 10} y1={y(0)} y2={y(0)} />}
+      {lit.map((c) => c.dots ? <g key={c.name}>{c.points.map(([a, b], i) => <circle key={i} cx={x(a)} cy={y(b)} r={5} fill={c.color} stroke="var(--card)" strokeWidth={2} />)}</g>
+        : c.points.length > 0 && <path key={c.name} d={d(c.points)} fill="none" stroke={c.color} strokeWidth={c.bold ? 2.4 : 1.4} strokeOpacity={c.bold || c.name === hot || !hot ? 0.95 : 0.35} strokeDasharray={c.dash ? "6 4" : undefined} strokeLinejoin="round" />)}
+      {tip && <circle cx={tip.x} cy={tip.y} r={4} fill="var(--ink)" />}
+    </svg><TipBox tip={tip} w={W} /></div>;
+}
+
 export function Bars({ rows, xl, log, fmt = (v) => num(v) }: { rows: { name: string; value: number; color: string; note?: string }[]; xl: string; log?: boolean; fmt?(v: number): string }) {
   const [ref, W] = useWidth(), L = Math.min(170, W * 0.36), rh = 26, H = rows.length * rh + 28;
   const pos = rows.map((r) => r.value).filter((v) => v > 0), hi = Math.max(...pos, 1e-12), lo = Math.min(...pos, hi);

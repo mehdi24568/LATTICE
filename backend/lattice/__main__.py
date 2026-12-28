@@ -1,4 +1,4 @@
-"""Command line: `python -m lattice serve | workflow | verify`."""
+"""Command line: `python -m lattice serve | workflow | verify | validate | backup | restore`."""
 from __future__ import annotations
 
 import argparse
@@ -90,6 +90,28 @@ def workflow(a):
         svc.close()
 
 
+def validate(a):
+    """Print the comparison with the published beams. Same calculation as the Validation Lab."""
+    from .services import Services
+    svc = Services(a.home)
+    try:
+        x = svc.example_experiment()
+        ser = x["body"]["series"]
+        bars = [s["id"] for s in ser if s["model"] == "solid_bar"]
+        for s in ser:
+            if s["model"] == "solid_bar":
+                continue
+            rid = svc.validate({"experiment": x["id"], "series": s["id"], "calibration": {"series": bars}, "strut_tolerance": 5e-5,
+                                "solid": a.solid and "cubic" in s["name"]})["id"]
+            b = svc.store.get(rid, body=True)["body"]
+            print(f"\n{s['name']}\n  {b['statement']}")
+            for m in b["models"]:
+                print(f"  {m['name']:<18} {m['stiffness'] / 1e3:8.1f} N/mm  {100 * m['error']:+6.1f}%   "
+                      f"measured {b['measured_summary']['mean'] / 1e3:.1f} N/mm")
+    finally:
+        svc.close()
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="lattice")
     ap.add_argument("--home", default=os.environ.get("LATTICE_HOME"), help="data folder (default ~/.lattice/data)")
@@ -100,11 +122,28 @@ def main(argv=None):
     w = sub.add_parser("workflow", help="run the full sample workflow")
     w.add_argument("--quick", action="store_true", help="small settings, about a minute")
     sub.add_parser("verify", help="run the numerical benchmark suite")
+    v = sub.add_parser("validate", help="compare the specimen models with the published beam tests shipped with LATTICE")
+    v.add_argument("--solid", action="store_true", help="add the 3D solid model of the cubic beam, about half a minute")
+    b = sub.add_parser("backup", help="write all results to one zip file")
+    b.add_argument("file", type=Path)
+    r = sub.add_parser("restore", help="unpack a backup into a new, empty folder")
+    r.add_argument("file", type=Path)
+    r.add_argument("folder", type=Path)
     a = ap.parse_args(argv)
     if a.cmd == "serve":
         serve(a)
     elif a.cmd == "workflow":
         workflow(a)
+    elif a.cmd == "validate":
+        validate(a)
+    elif a.cmd == "backup":
+        from .store import Store, default_home
+        s = Store(a.home or default_home())
+        print(json.dumps(s.backup(a.file), indent=2))
+        s.close()
+    elif a.cmd == "restore":
+        from .store import restore
+        print(f"{restore(a.file, a.folder)} records restored to {a.folder}. Use it with --home or LATTICE_HOME.")
     else:
         from .verification import run
         cases = run()

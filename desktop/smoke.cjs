@@ -14,7 +14,7 @@ module.exports = async ({ win, origin, home, writePdf, app }) => {
     process.exitCode = out.passed ? 0 : 1;
     app.quit();
   };
-  const limit = setTimeout(() => { out.passed = false; out.errors.push("smoke test exceeded 200 seconds"); finish(); }, 200000);
+  const limit = setTimeout(() => { out.passed = false; out.errors.push("smoke test exceeded 400 seconds"); finish(); }, 400000);
   const until = async (code, tries = 80) => { for (let i = 0; i < tries && !(await js(`!!(${code})`)); i++) await wait(250); return js(`!!(${code})`); };
   const look = (at) => js(`({ text: document.querySelector('${at}').innerText.length, alerts: [...document.querySelectorAll('${at} [role=alert]')].map((e) => e.innerText), overflow: document.querySelector('${at}').scrollWidth - document.querySelector('${at}').clientWidth })`);
   const click = (text) => js(`(() => { const b = [...document.querySelectorAll('button,a')].find((e) => e.innerText.trim() === ${JSON.stringify(text)}); b && b.click(); return !!b; })()`);
@@ -43,6 +43,14 @@ module.exports = async ({ win, origin, home, writePdf, app }) => {
       await until("document.querySelector('.page')");
     }
     if (shots) win.webContents.setZoomFactor(0.8);
+    await js('location.hash = "validation"; 0'); // published tests, from opening the files to the stored comparison
+    if (await until("document.querySelector('.empty .choices, .labbar')") && await js("!!document.querySelector('.empty .choices')")) {
+      await click("Open the published beam tests");
+      out.checks.real_tests_open = await until("document.querySelector('.labbar') && document.querySelector('.chart path')", 120);
+      await click("Predict and compare");
+      out.checks.real_tests_compared = await until("document.querySelector('.finding')", 360);
+      out.checks.real_tests_say_what_they_show = await js("document.querySelector('.finding').innerText.includes('does not validate')");
+    }
     out.checks.interface_loaded = await js("!!document.querySelector('.page')");
     out.checks.no_node_in_page = await js("typeof require === 'undefined' && typeof process === 'undefined'");
     out.checks.bridge_is_minimal = await js("Object.keys(window.lattice).sort().join() === 'reveal,savePdf,token'");
@@ -50,7 +58,7 @@ module.exports = async ({ win, origin, home, writePdf, app }) => {
     out.checks.pdf_bad_id_refused = await js("window.lattice.savePdf('../x').then(() => false, () => true)");
     out.checks.token_required = (await fetch(origin + "/api/system")).status === 401;
     out.checks.api_with_token = await js("fetch('/api/system', { headers: { 'X-Lattice-Token': window.lattice.token } }).then((r) => r.status === 200)");
-    for (const p of ["overview", "geometry", "simulation", "dataset", "physics", "surrogate", "reliability", "optimization", "reports", "analyst", "settings"]) {
+    for (const p of ["overview", "geometry", "simulation", "dataset", "physics", "surrogate", "reliability", "validation", "optimization", "reports", "analyst", "settings"]) {
       await js(`location.hash = "${p}"; 0`);
       await wait(p === "reliability" ? 4500 : 1800);
       for (let i = 0; i < 30 && (await js("document.querySelector('main').innerText.length")) < 100; i++) await wait(300);

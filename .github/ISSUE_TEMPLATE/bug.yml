@@ -1,0 +1,20 @@
+name: Something does not work
+description: Setup, the window, an import or an export fails
+labels: [bug]
+body:
+  - type: textarea
+    id: steps
+    attributes:
+      label: What you did and what happened
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: LATTICE and Windows version
+  - type: textarea
+    id: log
+    attributes:
+      label: Last lines of the log
+      description: From %USERPROFILE%\.lattice\data\lattice.log. Remove names, paths and anything private first.
+      render: text

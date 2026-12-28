@@ -47,6 +47,9 @@ examples/aluminium-orthogrid/*.csv
 # Raw recordings (the finished video and images are in docs/media and docs/images)
 /recording/
 
+# Private drafts: posts, messages, campaign notes
+/drafts/
+
 # Logs and temporary files
 *.log
 *.tmp

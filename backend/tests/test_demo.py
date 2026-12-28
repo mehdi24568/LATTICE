@@ -88,6 +88,7 @@ def test_user_workspace_is_untouched_by_starting_using_and_resetting(tmp_path):
         out = c.post(f"{W}/geometry/export", json={"geometry": d["geometry"], "material_id": d["material_id"], "format": "json"}).json()
         slow = c.post(f"{W}/datasets", json={"name": "x", "material_id": "cfrp_mix", "topology": "xgrid", "pressure": 1000, "samples": 400}).json()
         assert extra not in {r["id"] for r in c.get("/api/records").json()}
+        assert c.post("/api/demo/workspace/experiments/example").status_code == 200  # stores read-only originals
         s = c.post("/api/demo/reset").json()
         assert s["started"] and c.get(f"{W}/jobs/{slow['id']}").status_code == 404
         after = c.get(f"{W}/records").json()

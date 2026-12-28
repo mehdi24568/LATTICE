@@ -57,7 +57,9 @@ $env:PYTHONPATH = "backend"; & "$env:USERPROFILE\.lattice\venv\Scripts\python.ex
 Then open http://localhost:8765. This needs a built interface (`scripts\build.ps1`).
 
 Other commands: `workflow` runs the aluminium study into your own workspace (about six minutes, or one to two with
-`--quick`), and `verify` runs the numerical benchmarks.
+`--quick`), and `verify` runs the numerical benchmarks. `validate` compares predictions with the published PLA beam tests, and
+adding `--solid` includes the 3D solid model. `backup` and `restore` are described in
+[DEPLOYMENT.md](DEPLOYMENT.md#backup-and-restore).
 
 ## Optional local language model
 

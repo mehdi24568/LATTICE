@@ -8,3 +8,5 @@
 *.pt binary
 examples/composite-panel/records/*.json linguist-generated
 package-lock.json linguist-generated
+# Checksummed measurement extracts: never change their bytes
+examples/experiments/** -text

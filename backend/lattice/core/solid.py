@@ -31,6 +31,77 @@ def _axis(length, cells, b, per_width, per_gap):
     return np.array(pts)
 
 
+def solve_cubic_beam(m, nu: float, per_gap=4, per_strut=1, iterative=False, contact=None) -> dict:
+    """Unit-modulus load-point stiffness of a `LatticeBeam` with a cubic core, meshed as drawn (quarter symmetry).
+
+    Rollers press on strips of width `contact` (one strut width unless given) with uniform pressure, and displacement is
+    the mean over each strip. An ideal line load is not usable: its local indentation grows without limit as the mesh is refined.
+    """
+    import scipy.sparse as sp
+    import scipy.sparse.linalg as spla
+    from skfem import Basis, BilinearForm, ElementHex2, ElementVector, FacetBasis, LinearForm, MeshHex
+    from skfem.helpers import ddot, eye, sym_grad, trace
+
+    if m.topology != "cubic":
+        raise ValueError("the solid check covers cubic cores only; body diagonals need a tetrahedral mesh")
+    if m.cells_length % 2 or m.cells_width % 2:
+        raise ValueError("the solid check uses symmetry and needs even cell counts along the length and width")
+    s = 1 / m.strut  # work in strut widths so that round-off tolerances are uniform
+    P, S, half, w = m.pitch * s, m.skin * s, m.span * s / 2, (contact or m.strut) * s / 2
+
+    def grid(lines):
+        """Subdivide between lines that must be kept: struts and strips evenly, open gaps finer towards their ends."""
+        lines, p = np.unique(np.round(lines, 9)), []
+        for a, b in zip(lines[:-1], lines[1:]):
+            t = np.linspace(0, 1, per_strut + 1) if b - a < 1.5 else 0.5 - 0.5 * np.cos(np.pi * np.linspace(0, 1, per_gap + 1))
+            p += list(a + (b - a) * t[:-1])
+        return np.r_[p, lines[-1]]
+
+    faces = lambda n: [i * P + d for i in range(n + 1) for d in (-0.5, 0.5)]
+    top = m.cells_depth * P + 0.5
+    end = m.cells_length // 2 * P + 0.5
+    if half + w > end:
+        raise ValueError("the support strip reaches past the end of the specimen")
+    x = grid([0.0, w, half - w, half + w, *[v for v in faces(m.cells_length // 2) if v > 0]])
+    y = grid([0.0, *[v for v in faces(m.cells_width // 2) if v > 0]])
+    z = grid([-0.5 - S, *faces(m.cells_depth), top + S])
+    mesh = MeshHex.init_tensor(x, y, z)
+    c = mesh.p[:, mesh.t].mean(1)
+    on = lambda v: np.abs(v - np.round(v / P) * P) < 0.5
+    core = (c[2] > -0.5) & (c[2] < top)
+    mesh = mesh.remove_elements(np.where(core & (on(c[0]).astype(int) + on(c[1]) + on(c[2]) < 2))[0])
+    lam, mu = nu / ((1 + nu) * (1 - 2 * nu)), 1 / (2 * (1 + nu))
+    a = BilinearForm(lambda u, v, w: ddot(lam * eye(trace(sym_grad(u)), 3) + 2 * mu * sym_grad(u), sym_grad(v)))
+    element = ElementVector(ElementHex2())
+    basis = Basis(mesh, element, intorder=4)
+    K, q = a.assemble(basis), basis.doflocs
+    comp = np.zeros(basis.N, int)
+    for k in range(3):
+        for group in (basis.nodal_dofs, basis.facet_dofs, basis.edge_dofs, basis.interior_dofs):
+            if len(group):
+                comp[group[k::3].ravel()] = k
+
+    def strip(height, mid):
+        f = mesh.facets_satisfying(lambda r: (np.abs(r[2] - height) < 1e-7) & (np.abs(r[0] - mid) < w), boundaries_only=True)
+        v = LinearForm(lambda v, _: v[2]).assemble(FacetBasis(mesh, element, facets=f, intorder=4))
+        return v / v.sum()  # one unit of force on this quarter, and at the same time the mean displacement
+
+    f = strip(-0.5 - S, half) - strip(top + S, 0.0)  # in balance, so any one vertical support only removes rigid motion
+    at = lambda i, v: np.abs(q[i] - v) < 1e-7
+    pin = np.where(at(0, 0) & at(1, 0) & at(2, -0.5 - S) & (comp == 2))[0][:1]
+    held = np.union1d(np.where((at(0, 0) & (comp == 0)) | (at(1, 0) & (comp == 1)))[0], pin)
+    I, u = np.setdiff1d(np.arange(basis.N), held), np.zeros(basis.N)
+    A = K[I][:, I]
+    if iterative:  # less memory for mesh studies
+        u[I], info = spla.cg(A.tocsr(), f[I], rtol=1e-8, maxiter=30000, M=sp.diags(1 / A.diagonal()))
+        if info:
+            raise np.linalg.LinAlgError("the solid model did not converge")
+    else:
+        u[I] = spla.splu(A.tocsc(), permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True}).solve(f[I])
+    volume = 4 * float(np.prod(np.ptp(mesh.p[:, mesh.t], axis=1), axis=0).sum()) / s**3
+    return {"unit_stiffness": float(4 / (f @ u) / s), "dofs": int(basis.N), "volume": volume, "contact_width": 2 * w / s}
+
+
 def solve_orthogrid(g, material, load, per_gap=3, per_width=2, per_depth=2) -> dict:
     import scipy.sparse.linalg as spla
     from skfem import (Basis, BilinearForm, ElementHex2, ElementVector, FacetBasis, LinearForm,

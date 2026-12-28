@@ -73,6 +73,18 @@ Evidence: [VALIDATION.md](VALIDATION.md#6-composite-study-of-the-guided-demo) an
 | D8 | The demo never changes the user's workspace, apart from *Copy to my workspace* | Tested | `test_user_workspace_is_untouched_by_starting_using_and_resetting` | |
 | D9 | The demo works without a network | Tested | `test_whole_demo_runs_without_a_network` | After setup. The test blocks every connection of the service that leaves the computer. |
 
+## Comparison with experiments
+
+Evidence: [EXPERIMENTAL_VALIDATION.md](EXPERIMENTAL_VALIDATION.md) and `python -m lattice validate --solid`.
+
+| ID | Claim | Level | Evidence | Limits |
+|---|---|---|---|---|
+| E1 | The frame predicts the initial stiffness of six printed cubic PLA beams 3.0% too high | Tested | `test_published_beams_from_import_to_report` | **Never quote alone.** The more detailed solid model is 41 to 49% off, so the small error is partly a coincidence. |
+| E2 | For six BCC beams it is 9.9% too high | Tested | same | Within the uncertainty only because of an assumed strut tolerance |
+| E3 | Specimens used for the material value are never counted as tests | Tested | `test_roles_never_overlap_and_uncertainty_is_reported` | |
+| E4 | Imported originals are kept unchanged, with checksums | Tested | `test_user_file_needs_accepted_warnings_and_stays_unchanged` | |
+| E5 | On measured stiffness of printed specimens, no learned model is clearly best | Measured | [BENCHMARK.md](BENCHMARK.md) | 24 groups from one laboratory, untuned models |
+
 ## Application
 
 | ID | Claim | Level | Evidence | Limits |
@@ -81,11 +93,12 @@ Evidence: [VALIDATION.md](VALIDATION.md#6-composite-study-of-the-guided-demo) an
 | A2 | The page has no Node.js access and only two actions outside the sandbox | Tested | `test_desktop_shell` | |
 | A3 | The AI analyst shows only claims whose numbers match stored values | Tested | `test_analyst_accepts_only_checkable_claims` | Numbers only. A small model was observed making up comparisons around correct numbers. |
 | A4 | The full sample study takes about six minutes | Measured | workflow, 385 s | Intel i5-1135G7, no graphics card, other programs running |
-| A5 | A fresh clone can be set up and run with the documented commands | Observed | `LATTICE.cmd demo` in a fresh clone, then all tests and the quick study, 28 December 2026 | On the development computer with an empty home folder and empty download caches. Setup, tests and benchmarks also passed on a [new GitHub machine](https://github.com/mehdi24568/lattice/actions/runs/52238525141). Python and Node.js were already installed on both. |
+| A5 | A fresh clone can be set up and run with the documented commands | Observed | `LATTICE.cmd demo` in a fresh clone, then all tests and the quick study, 28 December 2026 | On the development computer with an empty home folder and empty download caches. Setup, tests and benchmarks also passed on a [new GitHub machine](https://github.com/mehdi24568/LATTICE/actions/runs/52238525141). Python and Node.js were already installed on both. |
 
 ## Claims LATTICE does not make
 
 - That any result agrees with a real panel
+- That the PLA beam comparison validates composites, panels, other lattices or the surrogate models
 - That a design is safe, certified or ready to manufacture
 - That an optimized design is the global optimum
 - That the uncertainty intervals hold outside the training range

@@ -20,6 +20,7 @@ the installed packages.
 | FastAPI | 0.169.0 | MIT | local service |
 | Uvicorn | 0.58.0 | BSD-3-Clause | local service |
 | Pydantic | 2.14.4 | MIT | input validation |
+| python-calamine | 0.11.0 | MIT | reading XLSX files |
 | psutil | 7.2.2 | BSD-3-Clause | system information |
 | build123d (optional) | 0.15.0 | Apache-2.0 | STEP export |
 | scikit-fem (optional) | 13.0.0 | BSD | 3D solid check |
@@ -53,6 +54,12 @@ an archive that includes the built interface or a Python environment, must carry
 it, and must meet the LGPL conditions for Open CASCADE, GEOS and FFmpeg.
 
 ## Data
+
+`examples/experiments/talca-pla-beams` contains an excerpt of *Experimental and numerical data for FDM-printed PLA and TPU
+cellular structures under compression and bending* by Marcelo Tapia, Universidad de Talca, Mendeley Data, version 1,
+[doi:10.17632/dbzdkz95f8.1](https://doi.org/10.17632/dbzdkz95f8.1), licensed under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Two columns of each test were copied to CSV. **These files stay
+under CC BY 4.0** and are not covered by LATTICE's licence.
 
 Material values are individual facts taken from the sources cited in [docs/METHODS.md](docs/METHODS.md#3-materials). No
 tables or text were copied. Ollama and its language models are optional, not included, and have their own licences.

@@ -168,7 +168,21 @@ fixed requirements. If they were free, the search would simply shrink the panel.
 
 The search is heuristic. Its results are the best designs found, not proven optima.
 
-## 10. Local analyst
+## 10. Comparison with measurements
+
+**Specimen models.** Solid bars in three-point bending use Timoshenko beam theory. Beams with a cubic or BCC strut core and
+skins use the frame of section 2 in three dimensions, with skins as T-sections of tributary width. Panels under pressure use
+section 2 unchanged. All are linear in the modulus, which is calibrated on separate specimens.
+
+**Solid check of cubic beams.** Quadratic hexahedra on the geometry as drawn, one quarter of the beam. Rollers press on strips
+one strut width wide, because a load on a line would sink in further with every refinement of the mesh.
+
+**Uncertainty.** The interval combines the scatter of the calibration specimens, a range of Poisson's ratio and a tolerance of
+the section size. The last two are entered by the user. Error of the model itself is not included; it is what the comparison
+is meant to reveal. The method, the measures and the results are in
+[EXPERIMENTAL_VALIDATION.md](EXPERIMENTAL_VALIDATION.md#method).
+
+## 11. Local analyst
 
 Built-in rules always produce findings from stored results. If Ollama runs on the same computer, a local model can add
 its own. The model receives a table of named facts and must cite them. A claim is withheld if it cites an unknown fact,

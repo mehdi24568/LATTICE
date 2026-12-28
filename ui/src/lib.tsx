@@ -22,11 +22,12 @@ export const setSpace = (s: Space) => { space = s; };
 
 export async function raw(path: string, body?: unknown, method?: string, where: Space | "app" = space): Promise<Response> {
   let r: Response;
+  const file = body instanceof Blob; // measurement files are sent as they are
   try {
     r = await fetch((where === "demo" ? "/api/demo/workspace" : "/api") + path, {
       method: method ?? (body === undefined ? "GET" : "POST"),
-      headers: { ...headers(), ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      headers: { ...headers(), ...(body === undefined ? {} : { "Content-Type": file ? "application/octet-stream" : "application/json" }) },
+      body: body === undefined ? undefined : file ? body : JSON.stringify(body),
     });
   } catch {
     throw new Error("The local calculation service is not responding. Restart LATTICE to reconnect.");

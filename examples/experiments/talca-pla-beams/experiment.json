@@ -1,0 +1,314 @@
+{
+ "format": "lattice-experiment-1",
+ "evidence": "PUBLIC_EXPERIMENTAL",
+ "metadata": {
+  "title": "Printed PLA lattice beams in three-point bending (Universidad de Talca)",
+  "source_url": "https://doi.org/10.17632/dbzdkz95f8.1",
+  "authors": "Marcelo Tapia",
+  "institution": "Universidad de Talca, Chile",
+  "publication_date": "2026-07-03",
+  "version": "1",
+  "licence": "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
+  "download_date": "2026-12-28",
+  "measurement_method": "Universal testing machine export. Displacement is called \"deformation\"; whether it is crosshead travel or a separate sensor is not stated",
+  "description": "Excerpt of \"Experimental and numerical data for FDM-printed PLA and TPU cellular structures under compression and bending\", Mendeley Data, version 1.",
+  "changes": "Displacement and force columns copied to CSV by scripts/extract_talca.py. All samples kept; nothing filtered, smoothed or resampled.",
+  "known_issues": [
+   "The span is given as 64 mm in one sheet and 100.79 mm in another. With 100 mm the predicted stiffness would be less than half.",
+   "Curves start with a soft section: stiffness rises until roughly 15% of the peak load, so readings need toe compensation.",
+   "The modulus printed by the testing machine comes from that soft section and is about 27% lower than the slope of the later straight part.",
+   "Print direction of the lattice beams, print settings, conditioning, test speed and sensor uncertainty are not stated.",
+   "The associated article was submitted, not published, when the dataset was released."
+  ]
+ },
+ "series": [
+  {
+   "file": "solid-bars-X.csv",
+   "filename": "solid-bars-X.csv",
+   "sha256": "e18eb3eba7667b03bd715177137bf5b66385eff44dd084900316bd07d2f9fd32",
+   "columns": {
+    "displacement": {
+     "index": 1,
+     "unit": "mm"
+    },
+    "force": {
+     "index": 2,
+     "unit": "N"
+    }
+   },
+   "specimen_column": 0,
+   "derived_from": {
+    "file": "Material Characterization/PLA/Bending PLA +45 X.xlsx",
+    "sha256": "57e7695ce42e07fc439843f87d721675236658ca7461599dcbd8fb769d0848b1"
+   },
+   "name": "Solid PLA bars, direction X",
+   "model": "solid_bar",
+   "geometry": {
+    "span": 0.064,
+    "width": 0.00991,
+    "depth": 0.00405
+   },
+   "per_specimen": {
+    "X1": {
+     "width": 0.00991,
+     "depth": 0.00405
+    },
+    "X2": {
+     "width": 0.00992,
+     "depth": 0.00403
+    },
+    "X3": {
+     "width": 0.0099,
+     "depth": 0.00405
+    },
+    "X4": {
+     "width": 0.00991,
+     "depth": 0.00404
+    },
+    "X5": {
+     "width": 0.00991,
+     "depth": 0.00405
+    },
+    "X6": {
+     "width": 0.00991,
+     "depth": 0.00404
+    },
+    "X7": {
+     "width": 0.00991,
+     "depth": 0.00404
+    }
+   },
+   "material": "PLA",
+   "manufacturing": "Fused filament printing, +45 raster. Nozzle, layer height and temperature are not stated in the files",
+   "orientation": "X",
+   "loading": "Three-point bending. The files do not state the span; 64.0 mm follows from the machine's own stress/force and strain/deflection ratios on every specimen",
+   "notes": "Measured width and depth of each bar are taken from the results sheet"
+  },
+  {
+   "file": "solid-bars-Y.csv",
+   "filename": "solid-bars-Y.csv",
+   "sha256": "c013c5b596df6af17905ffaa9f81449878c4836dc84179028f69bb303aff3781",
+   "columns": {
+    "displacement": {
+     "index": 1,
+     "unit": "mm"
+    },
+    "force": {
+     "index": 2,
+     "unit": "N"
+    }
+   },
+   "specimen_column": 0,
+   "derived_from": {
+    "file": "Material Characterization/PLA/Bending PLA +45 Y.xlsx",
+    "sha256": "55f7f0c2087373487be77c5963af27f64f83a70f39e5945f6d66e9ad4647b429"
+   },
+   "name": "Solid PLA bars, direction Y",
+   "model": "solid_bar",
+   "geometry": {
+    "span": 0.064,
+    "width": 0.01005,
+    "depth": 0.004
+   },
+   "per_specimen": {
+    "Y1": {
+     "width": 0.01005,
+     "depth": 0.004
+    },
+    "Y2": {
+     "width": 0.01005,
+     "depth": 0.00399
+    },
+    "Y3": {
+     "width": 0.01004,
+     "depth": 0.004
+    },
+    "Y4": {
+     "width": 0.01003,
+     "depth": 0.00399
+    },
+    "Y5": {
+     "width": 0.01004,
+     "depth": 0.00399
+    },
+    "Y6": {
+     "width": 0.01004,
+     "depth": 0.00401
+    },
+    "Y7": {
+     "width": 0.01005,
+     "depth": 0.00399
+    }
+   },
+   "material": "PLA",
+   "manufacturing": "Fused filament printing, +45 raster. Nozzle, layer height and temperature are not stated in the files",
+   "orientation": "Y",
+   "loading": "Three-point bending. The files do not state the span; 64.0 mm follows from the machine's own stress/force and strain/deflection ratios on every specimen",
+   "notes": "Measured width and depth of each bar are taken from the results sheet"
+  },
+  {
+   "file": "solid-bars-Z.csv",
+   "filename": "solid-bars-Z.csv",
+   "sha256": "b593e8325c88b8a8917e828bf82170206e4345c7a8548c5b2bb96c0a20147408",
+   "columns": {
+    "displacement": {
+     "index": 1,
+     "unit": "mm"
+    },
+    "force": {
+     "index": 2,
+     "unit": "N"
+    }
+   },
+   "specimen_column": 0,
+   "derived_from": {
+    "file": "Material Characterization/PLA/Bending PLA +45 Z.xlsx",
+    "sha256": "8fd1889ef0d642c12be66b5ea9eab3b021100d0d736b44873510881e1b0cc4ad"
+   },
+   "name": "Solid PLA bars, direction Z",
+   "model": "solid_bar",
+   "geometry": {
+    "span": 0.064,
+    "width": 0.00999,
+    "depth": 0.00402
+   },
+   "per_specimen": {
+    "Z1": {
+     "width": 0.00999,
+     "depth": 0.00402
+    },
+    "Z2": {
+     "width": 0.01,
+     "depth": 0.00401
+    },
+    "Z3": {
+     "width": 0.00999,
+     "depth": 0.00402
+    },
+    "Z4": {
+     "width": 0.00998,
+     "depth": 0.00403
+    },
+    "Z5": {
+     "width": 0.00998,
+     "depth": 0.004
+    },
+    "Z6": {
+     "width": 0.00999,
+     "depth": 0.00402
+    },
+    "Z7": {
+     "width": 0.00999,
+     "depth": 0.00401
+    }
+   },
+   "material": "PLA",
+   "manufacturing": "Fused filament printing, +45 raster. Nozzle, layer height and temperature are not stated in the files",
+   "orientation": "Z",
+   "loading": "Three-point bending. The files do not state the span; 64.0 mm follows from the machine's own stress/force and strain/deflection ratios on every specimen",
+   "notes": "Measured width and depth of each bar are taken from the results sheet"
+  },
+  {
+   "file": "beams-cubic.csv",
+   "filename": "beams-cubic.csv",
+   "sha256": "29ce3ecf1fee2786ccefd7e6c9e61864706f459e12e0670a37dc6b611cda5768",
+   "columns": {
+    "displacement": {
+     "index": 1,
+     "unit": "mm"
+    },
+    "force": {
+     "index": 2,
+     "unit": "N"
+    }
+   },
+   "specimen_column": 0,
+   "derived_from": {
+    "file": "Bending/PLA/EF Cubic PLA.xlsx",
+    "sha256": "cd8089586934618b97e73c7d609bbd371338795adeb0672ce871bf283cb2a37a"
+   },
+   "name": "PLA cubic lattice beams",
+   "model": "lattice_beam",
+   "geometry": {
+    "topology": "cubic",
+    "pitch": 0.0083,
+    "strut": 0.0012,
+    "skin": 0.0012,
+    "cells_length": 12,
+    "cells_width": 2,
+    "cells_depth": 2,
+    "span": 0.064
+   },
+   "material": "PLA",
+   "manufacturing": "Fused filament printing. Print direction and settings are not stated in the files",
+   "orientation": null,
+   "loading": "Three-point bending; the export names ASTM C393/C393M. Results sheet: span 64 mm. Statistics sheet of the same file: 100.79 mm, which is the specimen length. The authors' own summary uses 64 mm, and so does LATTICE",
+   "notes": "Geometry read from the published STL: 1.2 mm square struts, 8.3 mm pitch, 1.2 mm skins. Measured outer sizes agree within 0.03 mm. Strut widths of the printed parts were not reported"
+  },
+  {
+   "file": "beams-bcc.csv",
+   "filename": "beams-bcc.csv",
+   "sha256": "01e08270be7465f79bad3c18b24854662dabf05523c57671f45dc8a38a0b16af",
+   "columns": {
+    "displacement": {
+     "index": 1,
+     "unit": "mm"
+    },
+    "force": {
+     "index": 2,
+     "unit": "N"
+    }
+   },
+   "specimen_column": 0,
+   "derived_from": {
+    "file": "Bending/PLA/EF BCC PLA.xlsx",
+    "sha256": "91a789b7e6e4c66f39b38911cb8b368439c503078ec1ba4b5c7346d9577b0c22"
+   },
+   "name": "PLA BCC lattice beams",
+   "model": "lattice_beam",
+   "geometry": {
+    "topology": "bcc",
+    "pitch": 0.0083,
+    "strut": 0.0012,
+    "skin": 0.0012,
+    "cells_length": 12,
+    "cells_width": 2,
+    "cells_depth": 2,
+    "span": 0.064
+   },
+   "material": "PLA",
+   "manufacturing": "Fused filament printing. Print direction and settings are not stated in the files",
+   "orientation": null,
+   "loading": "Three-point bending; the export names ASTM C393/C393M. Results sheet: span 64 mm. Statistics sheet of the same file: 100.79 mm, which is the specimen length. The authors' own summary uses 64 mm, and so does LATTICE",
+   "notes": "Geometry read from the published STL: 1.2 mm square struts, 8.3 mm pitch, 1.2 mm skins. Measured outer sizes agree within 0.03 mm. Strut widths of the printed parts were not reported"
+  },
+  {
+   "file": "beams-auxetic.csv",
+   "filename": "beams-auxetic.csv",
+   "sha256": "2a2b2d0944a77af36a8c1c2073f485cf5cab7e40e453aaec77f7bbfc218c88cb",
+   "columns": {
+    "displacement": {
+     "index": 1,
+     "unit": "mm"
+    },
+    "force": {
+     "index": 2,
+     "unit": "N"
+    }
+   },
+   "specimen_column": 0,
+   "derived_from": {
+    "file": "Bending/PLA/EF ARA PLA.xlsx",
+    "sha256": "a4cc6c44e0a9365ecf871fc5b0897a3551c7a953ac07a0945b415ef502ef5439"
+   },
+   "name": "PLA auxetic re-entrant beams",
+   "model": null,
+   "geometry": null,
+   "material": "PLA",
+   "manufacturing": "Fused filament printing. Print direction and settings are not stated in the files",
+   "orientation": null,
+   "loading": "Three-point bending, span 64 mm",
+   "no_model_reason": "LATTICE has no model of a re-entrant core"
+  }
+ ]
+}

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, axis, Button, disp, download, Empty, JobBar, LABEL, Num, num, Panel, pct, Picker, raw, secs, Select, show, Stat, Table, Tabs, unitOf, useApp, useCurrent, useLoad, useRecords, Warn, when, type Dict, type Geometry, type Rec } from "./lib";
 import { Bars, C, FieldMap, Hist, Lines, Matrix, Scatter } from "./charts";
+import { Evidence } from "./validation";
 import { Viewer, type Overlay } from "./viewer";
 
 export const OUT = ["mass", "deflection", "compliance", "strength_index", "frequency", "buckling_load"];
@@ -16,7 +17,7 @@ export function Overview() {
   const has = (k: string) => mine.some((r) => r.kind === k);
   const steps: [string, string, string, boolean][] = [["geometry", "Design", "Choose a lattice, its size and material", !!project], ["simulation", "Simulate", "Solve the frame model for one panel", has("simulation")],
     ["dataset", "Generate data", "Solve hundreds of sampled designs", has("dataset")], ["physics", "Train the PINN", "Learn the plate equations without labels", has("pinn")], ["surrogate", "Train surrogates", "Compare models on unseen designs", has("model")],
-    ["reliability", "Test trust", "See where predictions stop holding", has("model")], ["optimization", "Optimize", "Search trade-offs, then re-solve them", has("optimization")], ["reports", "Report", "Export the evidence", has("report")]];
+    ["reliability", "Test trust", "See where predictions stop holding", has("model")], ["validation", "Compare with tests", "Check a prediction against measured specimens", has("validation")], ["optimization", "Optimize", "Search trade-offs, then re-solve them", has("optimization")], ["reports", "Report", "Export the evidence", has("report")]];
   const v = mine.find((r) => r.kind === "verification");
   return <>
     <Panel title="From design to evidence" note="Each step uses the results of the ones before it.">
@@ -78,7 +79,16 @@ export function GeometryStudio() {
           {exp.check.volume_error !== undefined && <p className="note">Volume differs by {(100 * exp.check.volume_error).toExponential(1)}%, size by {num(exp.check.size_error_m * 1e3)} mm.{exp.check.watertight && " The mesh is closed."}{exp.check.solids && ` ${exp.check.solids} valid solid.`}</p>}
           {window.lattice && <Button kind="quiet" onClick={() => window.lattice!.reveal(exp.path)}>Show in folder</Button>}</div>}
       </Panel>
+      {project && <Revisions key={project.id} id={project.id} />}
     </div></div>;
+}
+/** Every saved design of the project, and the results calculated from each of them. */
+function Revisions({ id }: { id: string }) {
+  const { tick, setDesign, design, materials } = useApp(), [h] = useLoad<Dict>(() => api(`/projects/${id}/history`), [id, tick]);
+  if (!h?.revisions.length) return null;
+  const used = (n: number) => h.records.filter((r: Dict) => r.revision === n && r.kind !== "revision").length;
+  return <Panel title="Design history" note="Saving a changed design adds a revision. Earlier revisions are kept."><Table head={["Revision", "Design", "Material", "Load", "Results", "Saved", ""]} rows={h.revisions.map((r: Rec) => { const d = r.summary.design, g = d.geometry, now = JSON.stringify(d) === JSON.stringify(design);
+    return [r.summary.number, `${g.topology} ${g.nx} x ${g.ny}, strut ${show("strut_width", g.strut_width, 3)}, depth ${show("depth", g.depth, 3)}`, materials.find((m) => m.id === d.material_id)?.name ?? d.material_id, `${num(d.load.pressure / 1e3)} kPa`, used(r.summary.number), when(r.created), now ? "shown" : <button className="btn quiet" onClick={() => setDesign(d)}>Show</button>]; })} /></Panel>;
 }
 function MaterialCard({ m }: { m: Dict }) {
   const GPa = (v: number) => `${num(v / 1e9, 4)} GPa`, MPa = (v: number) => `${num(v / 1e6, 4)} MPa`, tag = ({ sourced: "Sourced values", user: "Entered by you", example: "Example values" } as Dict)[m.provenance];
@@ -163,7 +173,7 @@ export function DatasetLab() {
       {[0, 1].map((i) => <Num key={i} label={i ? "to" : "from"} int={int} scale={sc} value={bounds[k][i]} min={meta.limits[k][0]} max={meta.limits[k][1]} onChange={(v) => setB({ ...bounds, [k]: i ? [bounds[k][0], v] : [v, bounds[k][1]] })} />)}</div>; })}
     <Button kind="primary wide" onClick={() => api("/datasets", { ...c, project: project?.id, material_id: design.material_id, topology: design.geometry.topology, pressure: design.load.pressure, bounds })}>Generate dataset</Button></Panel></div>
     <div className="main"><JobBar kinds={["dataset"]} />{!r || !q || !s ? <Panel><Empty title="No dataset yet">Every design is solved by the frame model, so 360 designs take about a minute. Failed runs are kept and listed.</Empty></Panel> : <>
-      <Panel title={r.name} note={<><code>{r.id}</code> version <code>{s.version}</code></>} actions={["csv", "parquet", "manifest"].map((f) => <Button key={f} onClick={() => download(`/datasets/${r.id}/file/${f}`, `${r.id}.${f === "manifest" ? "json" : f}`)}>{f === "manifest" ? "Manifest" : f.toUpperCase()}</Button>)}>
+      <Panel title={r.name} note={<><Evidence kind="SYNTHETIC_DEMO" /> <code>{r.id}</code> version <code>{s.version}</code></>} actions={["csv", "parquet", "manifest"].map((f) => <Button key={f} onClick={() => download(`/datasets/${r.id}/file/${f}`, `${r.id}.${f === "manifest" ? "json" : f}`)}>{f === "manifest" ? "Manifest" : f.toUpperCase()}</Button>)}>
         <Picker kind="dataset" label="Dataset" />
         <div className="stats"><Stat label="Solved" value={q.ok} sub={`${q.failed} failed, ${q.rejected} rejected`} /><Stat label="Missing / invalid" value={`${q.missing} / ${q.invalid_outputs}`} /><Stat label="Duplicate designs" value={q.duplicates} /><Stat label="Outliers" value={q.outliers.length} sub="beyond 3 IQR in log scale" /><Stat label="Throughput" value={`${num(s.designs_per_second)} / s`} sub={`${s.workers} processes, ${secs(s.duration_s)}`} /></div>
         {q.errors.length > 0 && <details><summary>Designs without results</summary><Table head={["Design", "Status", "Reason"]} rows={q.errors.map((e: Dict) => [e.design_id, e.status, e.error])} /></details>}</Panel>
@@ -322,7 +332,7 @@ function Robust({ b }: { b: Dict }) {
 }
 
 /* ================================================================ Reports, Analyst, Settings */
-const RECORDS: [string, string][] = [["simulation", "Calculation"], ["verification", "Verification"], ["dataset", "Dataset and its models"], ["pinn", "PINN"], ["optimization", "Optimization"], ["robustness", "Robustness"]];
+const RECORDS: [string, string][] = [["simulation", "Calculation"], ["verification", "Verification"], ["dataset", "Dataset and its models"], ["pinn", "PINN"], ["optimization", "Optimization"], ["robustness", "Robustness"], ["validation", "Comparison with tests"]];
 function useChoice(kinds: [string, string][]) {
   const all = Object.fromEntries(RECORDS.map(([k]) => [k, useCurrent(k)])), [off, setOff] = useState<string[]>([]); // fixed list, so hook order is stable
   const ids = Object.fromEntries(kinds.filter(([k]) => all[k] && !off.includes(k)).map(([k]) => [k, all[k]!.id]));
@@ -353,9 +363,10 @@ export function Analyst() {
 }
 const Findings = ({ a, items }: { a: Dict; items: Dict[] }) => <ul className="findings">{items.map((f, i) => <li key={i}><p>{f.claim}</p><div>{f.evidence.map((k: string) => <span key={k}><code>{k}</code> {a.facts[k]}</span>)}</div></li>)}</ul>;
 export function Settings() {
-  const { tick } = useApp(), [s] = useLoad<Dict>(() => api("/system"), [tick]), [o] = useLoad<Dict>(() => api("/analyst"), []);
+  const { tick, jobs } = useApp(), saved = jobs.find((j) => j.kind === "backup" && j.status === "done")?.result, [s] = useLoad<Dict>(() => api("/system"), [tick]), [o] = useLoad<Dict>(() => api("/analyst"), []);
   if (!s) return <p className="note" role="status">Checking installed components.</p>;
   return <><Panel title="This computer"><div className="stats"><Stat label="Processor threads" value={s.cpu_count} /><Stat label="Memory" value={`${s.memory_gb} GB`} sub={`LATTICE uses ${num(s.process_memory_mb)} MB`} /><Stat label="PINN device" value={s.device === "cuda" ? "GPU" : "Processor"} /><Stat label="Free disk" value={`${num(s.free_disk_gb)} GB`} /></div>
     <dl className="kv"><div><dt>LATTICE / solver</dt><dd>{s.version} / {s.solver_version}</dd></div><div><dt>Python</dt><dd>{s.python}</dd></div><div><dt>Results folder</dt><dd><code>{s.storage}</code></dd></div></dl>{window.lattice && <Button onClick={() => window.lattice!.reveal(s.storage)}>Show results folder</Button>}</Panel>
+    <Panel title="Backup" note="One zip file with every record, stored original and model. Restore it into a new folder with: python -m lattice restore." actions={<Button onClick={() => api("/backup", {})}>Back up now</Button>}><JobBar kinds={["backup"]} />{saved ? <p className="note">Last backup: <code>{saved.path}</code>, {num(saved.bytes / 1e6)} MB, {saved.records} records.</p> : <p className="note">The backup is written to the results folder. Copy it to another disk to protect against losing this computer.</p>}</Panel>
     <Panel title="Components"><Table head={["Component", "Status", "Used for"]} rows={[...s.dependencies.map((d: Dict) => [d.name, d.available ? `Available ${d.detail ?? ""}` : "Not installed", d.used_for]), ["Ollama", o ? (o.available ? `Running, ${o.models.length} models` : "Not running") : "Checking", "analyst wording (optional)"]]} /></Panel></>;
 }

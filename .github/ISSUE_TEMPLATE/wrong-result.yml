@@ -1,0 +1,30 @@
+name: A result looks wrong
+description: LATTICE disagrees with theory, another program or a test
+labels: [correctness]
+body:
+  - type: textarea
+    id: case
+    attributes:
+      label: The case
+      description: Lattice, dimensions, cells, material, load and supports. You can paste the JSON export of the design.
+    validations:
+      required: true
+  - type: textarea
+    id: numbers
+    attributes:
+      label: What LATTICE gives, and what you expected
+      description: Both numbers with units
+    validations:
+      required: true
+  - type: textarea
+    id: reference
+    attributes:
+      label: Where the expected value comes from
+      description: Formula, book, program or measurement
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: LATTICE version
+      description: Shown on the Settings page

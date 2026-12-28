@@ -17,6 +17,7 @@ flowchart TB
       Data["Datasets (data.py)"]
       Learn["PINN and surrogates<br/>(pinn.py, ml.py)"]
       Opt["Optimization<br/>(optimize.py)"]
+      Exp["Measured data and comparison<br/>(experiments.py, validation.py)"]
       Ver["Benchmarks<br/>(verification.py)"]
     end
     subgraph Exports["Export pipeline"]
@@ -43,6 +44,7 @@ flowchart TB
   Opt --> Learn
   Opt -- "solves every candidate again" --> Mech
   Ver --> Mech
+  Exp --> Mech
   Svc --> DB
   Svc --> Files
   Rep --> Main
@@ -87,6 +89,9 @@ records it was made from. Large content is stored as files under `artifacts/<ide
 | pinn | `model.pt`, `body.json` |
 | model | `model.pkl`, `body.json` |
 | report | `report.html`, `report.md` |
+| experiment | the unchanged original files (read-only), `measurements.parquet` in SI units, `body.json` |
+| validation | `body.json` |
+| revision | none |
 
 Trained models are Python pickles. LATTICE only opens files it wrote itself and has no import function for them. Do not
 copy model files from other people into the results folder.

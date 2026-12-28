@@ -4,11 +4,11 @@
 
 <p align="center">
 Design a lattice panel, solve it, teach fast models to predict it, find out where those models fail,<br>
-and optimize it with every finalist checked by the original solver. All on your own computer.
+optimize it with every finalist solved again, and compare predictions with real tests. All on your own computer.
 </p>
 
 <p align="center">
-<a href="https://github.com/mehdi24568/lattice/actions/workflows/tests.yml"><img alt="Clean install and tests" src="https://github.com/mehdi24568/lattice/actions/workflows/tests.yml/badge.svg"></a>
+<a href="https://github.com/mehdi24568/LATTICE/actions/workflows/tests.yml"><img alt="Clean install and tests" src="https://github.com/mehdi24568/LATTICE/actions/workflows/tests.yml/badge.svg"></a>
 <img alt="Status: research prototype" src="https://img.shields.io/badge/status-research%20prototype-b07a1e">
 <a href="LICENSE"><img alt="Licence: Apache 2.0" src="https://img.shields.io/badge/licence-Apache%202.0-0e3b43"></a>
 <img alt="Platform: Windows" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0e3b43">
@@ -21,6 +21,7 @@ and optimize it with every finalist checked by the original solver. All on your 
 <a href="#try-the-demo">Try the demo</a> ·
 <a href="#results">Results</a> ·
 <a href="docs/METHODS.md">Methods</a> ·
+<a href="docs/EXPERIMENTAL_VALIDATION.md">Experiments</a> ·
 <a href="docs/VALIDATION.md">Validation</a> ·
 <a href="docs/ARCHITECTURE.md">Architecture</a> ·
 <a href="#limitations">Limitations</a>
@@ -31,8 +32,9 @@ and optimize it with every finalist checked by the original solver. All on your 
 <p align="center"><a href="#screens">Watch the full demo video</a>, recorded from the running application</p>
 
 > [!IMPORTANT]
-> LATTICE is a research and design-exploration tool. **No result has been compared with a physical panel, and nothing
-> it produces is a certified engineering analysis.** See [Limitations](#limitations).
+> LATTICE is a research and design-exploration tool. **No lattice panel has been tested, and nothing it produces is a
+> certified engineering analysis.** Its one [comparison with experiments](#compared-with-real-tests) is on small printed
+> beams. See [Limitations](#limitations).
 
 ## The problem
 
@@ -131,6 +133,24 @@ Mean relative error of the deflection against the solver:
 
 Every statement is traced to its evidence in the [claims register](docs/CLAIMS_REGISTER.md).
 
+### Compared with real tests
+
+![Validation Lab: measured load curves of printed beams, with the prediction, its interval and a written verdict](docs/images/09-validation-lab.png)
+
+The **Validation Lab** imports measured curves, predicts the specimen from separately measured material, and shows the
+difference. It ships with published bending tests of 3D-printed PLA beams (Marcelo Tapia, Universidad de Talca,
+[CC BY 4.0](examples/experiments/talca-pla-beams/README.md)).
+
+| Beam | Measured stiffness | Frame model | 3D solid model |
+|---|---|---|---|
+| Cubic core | 41.35 N/mm | +3.0% | +41 to +49% |
+| BCC core | 466.9 N/mm | +9.9% | not available |
+
+The 3% looks good and should not be trusted. The more detailed model shows that two errors partly cancel: point-like joints
+make the frame too flexible, and the printed part is more flexible than its drawing. This result is about thick-strutted PLA
+beams. **It does not validate panels, composites or the learned models.** Details are in
+[EXPERIMENTAL_VALIDATION.md](docs/EXPERIMENTAL_VALIDATION.md).
+
 ## Screens
 
 The whole demo in 91 seconds, recorded from the running application:
@@ -160,6 +180,8 @@ All images are captures of the running application, reduced in size.
 | Physics-informed network | One network for all simply supported panels, trained on the governing equations only |
 | Reliability | Split-conformal intervals, measured coverage, training-range warnings |
 | Optimization | NSGA-II with constraints, solver check of every candidate, sampling baseline, robustness study |
+| Comparison with tests | CSV and XLSX import with quality report and unchanged originals; separate calibration and test specimens; error, uncertainty and applicability |
+| Projects | Design revisions, lineage of every result, backup and restore |
 | Output | STL, STEP and JSON geometry, read back and checked; HTML, Markdown and PDF reports with full provenance |
 | Desktop | Electron window with a sandboxed page and a token-protected local service |
 
@@ -183,8 +205,8 @@ Equations, material sources, assumptions and the benchmark protocol are in [METH
 
 ## Limitations
 
-- **No physical validation.** No panel has been built or tested. Agreement with theory and with another numerical model is
-  not agreement with reality.
+- **No physical validation of panels.** No panel has been built or tested. Agreement with theory and with another numerical
+  model is not agreement with reality. The one comparison with experiments covers printed PLA beams in bending.
 - **No certification.** Do not use LATTICE to approve a structure.
 - **Idealized mechanics.** Linear elasticity, small displacements, rigid and perfect joints, perfect geometry. No fatigue,
   fracture, delamination or stress concentration at joints. Real buckling loads are lower than ideal ones.
@@ -212,8 +234,8 @@ document has the diagram, data schema and security design.
 
 ## Tests
 
-75 automated tests cover the mechanics, data leakage, calibration, network derivatives, optimization, the HTTP interface,
-the guided demo and the real desktop window. They take about five minutes.
+93 automated tests cover the mechanics, data leakage, calibration, network derivatives, optimization, the import and
+comparison of measurements, the HTTP interface, the guided demo and the real desktop window. They take about five minutes.
 
 ```powershell
 & "$env:USERPROFILE\.lattice\venv\Scripts\python.exe" -m pytest -n 4
@@ -238,19 +260,18 @@ $env:PYTHONPATH = "backend"; & "$env:USERPROFILE\.lattice\venv\Scripts\python.ex
 |---|---|
 | [backend](backend) | calculations, learning, service and tests |
 | [ui](ui), [desktop](desktop) | interface and desktop window |
-| [examples](examples/composite-panel/README.md) | the demo study and the script that calculates it |
+| [examples](examples/composite-panel/README.md) | the demo study with its script, and the [published PLA tests](examples/experiments/talca-pla-beams/README.md) |
 | [benchmarks](benchmarks/README.md) | measured results as tables |
-| [docs](docs) | [methods](docs/METHODS.md), [validation](docs/VALIDATION.md), [claims](docs/CLAIMS_REGISTER.md), [architecture](docs/ARCHITECTURE.md), [installation](docs/INSTALL.md), [roadmap](docs/ROADMAP.md) |
+| [docs](docs) | **Science:** [methods](docs/METHODS.md), [validation](docs/VALIDATION.md), [experiments](docs/EXPERIMENTAL_VALIDATION.md), [model benchmark](docs/BENCHMARK.md), [claims](docs/CLAIMS_REGISTER.md), [capability audit](docs/AUDIT.md)<br>**Use:** [installation](docs/INSTALL.md), [architecture](docs/ARCHITECTURE.md), [deployment and security](docs/DEPLOYMENT.md)<br>**Plans:** [roadmap](docs/ROADMAP.md), [test programme](docs/TEST_PROGRAMME.md), [research](docs/RESEARCH_PLAN.md) |
 
 ## Roadmap
 
-The next steps are those that would raise confidence most: a measured physical panel, a
-comparison with an established solver, and confirmed material values. See [ROADMAP.md](docs/ROADMAP.md) and the
-[changelog](CHANGELOG.md).
+The next steps are those that would raise confidence most: a [measured panel](docs/TEST_PROGRAMME.md), a comparison with an
+established solver, and confirmed material values. See [ROADMAP.md](docs/ROADMAP.md) and the [changelog](CHANGELOG.md).
 
 ## Contributing, citation and licence
 
-Bug reports and technical criticism are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md). To cite LATTICE, use
+Bug reports, technical criticism and test data are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md). To cite LATTICE, use
 [CITATION.cff](CITATION.cff).
 
 Copyright 2026 Mehdi Majd. Licensed under the [Apache License 2.0](LICENSE): you may use, change and redistribute LATTICE,

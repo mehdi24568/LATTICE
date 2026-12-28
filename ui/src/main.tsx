@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { Demo } from "./demo";
 import { api, appApi, AppCtx, setSpace, setUnits, type Ctx, type Design, type Dict, type Job, type Rec, type Space } from "./lib";
 import { Analyst, DatasetLab, GeometryStudio, OptimizationLab, Overview, PhysicsLab, ReliabilityLab, Reports, Settings, SimulationLab, SurrogateLab } from "./pages";
+import { ValidationLab } from "./validation";
 import { Viewer } from "./viewer";
 import "./styles.css";
 
@@ -14,6 +15,7 @@ const PAGES: [string, string, string, () => React.ReactNode][] = [
   ["physics", "Physics", "Train a network on the plate equations", PhysicsLab],
   ["surrogate", "Surrogates", "Compare models on designs they have not seen", SurrogateLab],
   ["reliability", "Reliability", "See where predictions can be trusted", ReliabilityLab],
+  ["validation", "Validation Lab", "Compare predictions with specimens that were really tested", ValidationLab],
   ["optimization", "Optimization", "Find feasible trade-offs", OptimizationLab],
   ["reports", "Reports", "Assemble stored evidence", Reports],
   ["analyst", "Analyst", "Explain results in words", Analyst],
@@ -76,8 +78,8 @@ function Welcome({ skip }: { skip(): void }) {
   return <div className="welcome"><div className="pitch"><div className="brand"><Mark /><b>LATTICE</b></div>
     <h1>Design a light, stiff panel, and see which predictions hold up.</h1>
     <p>The demo follows one carbon-fibre lattice panel from a first guess to a checked design. You solve it, compare models that learned from 360 solved panels, search for better designs and export the result.</p>
-    <div className="choices"><button className="btn primary big" onClick={() => go("demo/design")}>Start demo</button><button className="btn big" onClick={skip}>Open an empty workspace</button></div>
-    <p className="note">About five minutes. It runs on this computer, needs no account or internet connection, and has its own workspace, so it cannot change your projects.</p></div>
+    <div className="choices"><button className="btn primary big" onClick={() => go("demo/design")}>Start demo</button><button className="btn big" onClick={() => go("validation")}>Compare with real tests</button><button className="btn big" onClick={skip}>Open an empty workspace</button></div>
+    <p className="note">The demo takes about five minutes and uses calculated data only. The real tests are published measurements on 3D-printed PLA. LATTICE runs on this computer, needs no account or internet connection, and keeps the demo apart from your projects.</p></div>
     <Viewer geometry={HERO} height="100%" laminate support="simply_supported" bare /></div>;
 }
 

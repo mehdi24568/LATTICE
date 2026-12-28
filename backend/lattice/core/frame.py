@@ -11,7 +11,7 @@ laminated struts share one solver. Local x is the strut axis, local z is global 
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 
 import numpy as np
 import scipy.sparse as sp
@@ -51,6 +51,13 @@ class Rigidity:
         Iy, Iz = b * h**3 / 12, h * b**3 / 12
         return Rigidity(E * A, E * Iy, E * Iz, G * torsion_constant(b, h),
                         5 / 6 * G * A, 5 / 6 * G * A, rho * A, rho * Iy, rho * Iz)
+
+    @staticmethod
+    def per_element(members: list["Rigidity"], index) -> "Rigidity":
+        """One structure with several member types: element i uses members[index[i]]."""
+        index = np.asarray(index, int)
+        return Rigidity(**{f.name: np.array([getattr(m, f.name) for m in members], float)[index]
+                           for f in fields(Rigidity)})
 
 
 def _shape(xi: float, L: np.ndarray, phi: np.ndarray):
@@ -104,9 +111,10 @@ class Frame:
         L, r, m = self.L, self.r, len(self.L)
         k, mm = np.zeros((m, 12, 12)), np.zeros((m, 12, 12))
         rot = (r.mIy + r.mIz)  # polar inertia per length
+        each = lambda v: np.broadcast_to(np.asarray(v, float), (m,))[:, None, None]
         for idx, stiff, mass in (([0, 6], r.EA, r.mA), ([3, 9], r.GJ, rot)):
-            k[np.ix_(range(m), idx, idx)] = stiff / L[:, None, None] * np.array([[1, -1], [-1, 1]])
-            mm[np.ix_(range(m), idx, idx)] = mass * L[:, None, None] / 6 * np.array([[2, 1], [1, 2]])
+            k[np.ix_(range(m), idx, idx)] = each(stiff) / L[:, None, None] * np.array([[1, -1], [-1, 1]])
+            mm[np.ix_(range(m), idx, idx)] = each(mass) * L[:, None, None] / 6 * np.array([[2, 1], [1, 2]])
         for idx, s, EI, GA, inertia in self._planes():
             phi = 12 * EI / (GA * L**2)
             kb, mb = np.zeros((m, 4, 4)), np.zeros((m, 4, 4))
@@ -114,8 +122,8 @@ class Frame:
                 w, dw, psi, dpsi = (q * s for q in _shape(xi, L, phi))
                 f = (wt * L)[:, None, None]
                 op = lambda a: a[:, :, None] * a[:, None, :]
-                kb += f * (EI * op(dpsi) + GA * op(dw - psi))
-                mb += f * (r.mA * op(w) + inertia * op(psi))
+                kb += f * (each(EI) * op(dpsi) + each(GA) * op(dw - psi))
+                mb += f * (each(r.mA) * op(w) + each(inertia) * op(psi))
             k[np.ix_(range(m), idx, idx)] = kb
             mm[np.ix_(range(m), idx, idx)] = mb
         return k, mm

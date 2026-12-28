@@ -12,11 +12,12 @@ import threading
 import time
 import traceback
 import uuid
+import zipfile
 from pathlib import Path
 
 log = logging.getLogger("lattice")
 KINDS = ("project", "material", "simulation", "dataset", "model", "pinn", "curve", "optimization",
-         "robustness", "report", "verification")
+         "robustness", "report", "verification", "experiment", "validation", "revision")
 
 
 def default_home() -> Path:
@@ -109,6 +110,35 @@ class Store:
         with self._lock:
             return [self._row(r) for r in self.db.execute(q + " ORDER BY created DESC LIMIT ?", (*a, limit))]
 
+    def backup(self, target: Path) -> dict:
+        """One zip with a consistent copy of the database and every stored file."""
+        target = Path(target)
+        if target.exists():
+            raise ValueError(f"{target} already exists; choose another name")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        snap, tmp = target.with_suffix(".db.tmp"), target.with_suffix(".zip.tmp")
+        copy = sqlite3.connect(snap)
+        try:
+            with self._lock:
+                self.db.backup(copy)
+            copy.close()
+            files = 0
+            with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as z:
+                z.write(snap, "lattice.db")
+                for p in sorted((self.home / "artifacts").rglob("*")):
+                    if p.is_file() and p.suffix != ".tmp":
+                        z.write(p, p.relative_to(self.home).as_posix())
+                        files += 1
+            with zipfile.ZipFile(tmp) as z:
+                if z.testzip() is not None:
+                    raise OSError("the backup file is damaged")
+            tmp.replace(target)
+        finally:
+            copy.close()
+            snap.unlink(missing_ok=True)
+            tmp.unlink(missing_ok=True)
+        return {"path": str(target), "files": files, "bytes": target.stat().st_size, "records": len(self.list(limit=10**9))}
+
     # ------------------------------------------------------------ jobs
     def job_set(self, jid, **kw):
         with self._lock:
@@ -130,6 +160,26 @@ class Store:
     def close(self):
         with self._lock:
             self.db.close()
+
+
+def restore(archive: Path, home: Path) -> int:
+    """Unpack a backup into a new, empty results folder. An existing workspace is never overwritten."""
+    archive, home = Path(archive), Path(home).resolve()
+    if home.exists() and any(home.iterdir()):
+        raise ValueError(f"{home} is not empty; choose a new folder")
+    with zipfile.ZipFile(archive) as z:
+        names = z.namelist()
+        if "lattice.db" not in names:
+            raise ValueError("this is not a LATTICE backup")
+        for n in names:
+            if n != "lattice.db" and not re.fullmatch(r"artifacts/[a-z]{3}-\d{6}-[0-9a-f]{6}/[^:\\]+", n) or ".." in Path(n).parts:
+                raise ValueError(f"unexpected file in the backup: {n}")
+        home.mkdir(parents=True, exist_ok=True)
+        z.extractall(home)
+    s = Store(home)
+    n = len(s.list(limit=10**9))
+    s.close()
+    return n
 
 
 class Jobs:

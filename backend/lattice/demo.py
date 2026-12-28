@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import pickle
 import shutil
+import stat
 import threading
 import time
 from pathlib import Path
@@ -24,7 +25,7 @@ from .services import Services
 from .store import clean
 
 BUNDLE = Path(__file__).resolve().parents[2] / "examples" / "composite-panel"
-OWN = ("artifacts", "lattice.db", "lattice.db-wal", "lattice.db-shm", "demo.json")  # all a reset removes
+OWN = ("artifacts", "incoming", "lattice.db", "lattice.db-wal", "lattice.db-shm", "demo.json")  # all a reset removes
 
 
 class NotStarted(RuntimeError):
@@ -148,6 +149,8 @@ class Demo:
         for n in OWN:
             p = self.home / n
             if p.is_dir():
+                for q in p.rglob("original/*"):  # imported measurement files are stored read-only
+                    q.chmod(stat.S_IWRITE)
                 shutil.rmtree(p)
             else:
                 p.unlink(missing_ok=True)
