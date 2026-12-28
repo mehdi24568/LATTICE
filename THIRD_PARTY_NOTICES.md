@@ -1,5 +1,7 @@
 # Third-party notices
 
+LATTICE itself is licensed under the [Apache License 2.0](LICENSE). This page covers the software it depends on.
+
 This repository contains no third-party source code or binaries. The setup script downloads the packages below from their
 official sources to the user's computer, where each remains under its own licence. Licences were read from the metadata of
 the installed packages.

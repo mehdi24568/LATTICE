@@ -9,6 +9,7 @@ measures where those predictors stop being reliable, and checks every optimized 
 
 <p align="center">
 <img alt="Status: research prototype" src="https://img.shields.io/badge/status-research%20prototype-b07a1e">
+<a href="LICENSE"><img alt="Licence: Apache 2.0" src="https://img.shields.io/badge/licence-Apache%202.0-0e3b43"></a>
 <img alt="Platform: Windows" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0e3b43">
 <img alt="Python 3.13" src="https://img.shields.io/badge/Python-3.13-0090a0?logo=python&logoColor=white">
 <img alt="PyTorch 2.16" src="https://img.shields.io/badge/PyTorch-2.16-0090a0?logo=pytorch&logoColor=white">
@@ -219,5 +220,6 @@ $env:PYTHONPATH = "backend"; & "$env:USERPROFILE\.lattice\venv\Scripts\python.ex
 Bug reports and technical criticism are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md). To cite LATTICE, use
 [CITATION.cff](CITATION.cff).
 
-**No licence has been granted yet.** Until the owner adds a licence file, the source may be read but not reused or
-redistributed. Dependencies keep their own licences, listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Copyright 2026 Mehdi Majd. Licensed under the [Apache License 2.0](LICENSE): you may use, change and redistribute LATTICE,
+including commercially, if you keep the licence and the [notice](NOTICE). It comes without warranty. Dependencies keep
+their own licences, listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

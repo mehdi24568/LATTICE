@@ -5,7 +5,7 @@ The solver has its own version, currently `frame-1.0.0`, which is part of every 
 
 ## 0.1.0 (unreleased)
 
-First public version.
+First public version, released under the Apache License 2.0.
 
 - 3D frame solver for four lattice families: deflection, strength, natural frequencies and buckling
 - Metals and laminates, with the origin of material values shown

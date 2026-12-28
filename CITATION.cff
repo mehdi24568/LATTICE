@@ -3,6 +3,7 @@ message: If you use LATTICE in your work, please cite it as below.
 type: software
 title: "LATTICE: Physics-Informed Surrogate & Structural Optimization Studio"
 version: 0.1.0
+license: Apache-2.0
 authors:
   - family-names: Majd
     given-names: Mehdi

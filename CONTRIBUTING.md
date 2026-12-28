@@ -2,8 +2,8 @@
 
 Bug reports, questions about the methods and evidence that a result is wrong are all welcome as issues.
 
-**Code contributions cannot be merged yet.** The project has no licence, so the terms of a contribution would be unclear.
-This will change once the owner chooses one.
+Code contributions are welcome too. Open an issue before a large change. Under section 5 of the [licence](LICENSE), anything
+you submit for inclusion is offered under Apache-2.0 unless you state otherwise.
 
 ## Reporting a problem
 
