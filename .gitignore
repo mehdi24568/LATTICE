@@ -35,12 +35,17 @@ htmlcov/
 *.joblib
 *.pt
 *.pth
+# Network weights of the shipped demo: plain numbers, loaded without running code
+!examples/composite-panel/pinn.pt
 
 # Generated datasets and geometry
-samples/*.csv
+examples/aluminium-orthogrid/*.csv
 *.stl
 *.step
 *.stp
+
+# Raw recordings (the finished video and images are in docs/media and docs/images)
+/recording/
 
 # Logs and temporary files
 *.log

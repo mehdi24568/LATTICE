@@ -2,4 +2,9 @@
 *.cmd text eol=crlf
 *.ps1 text eol=crlf
 *.png binary
+*.gif binary
+*.mp4 binary
+*.webm binary
+*.pt binary
+examples/composite-panel/records/*.json linguist-generated
 package-lock.json linguist-generated
