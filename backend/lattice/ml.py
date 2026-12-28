@@ -3,7 +3,8 @@
 Protocol, identical for every learned model:
   * inputs: log of the six design variables, standardized on the training split only;
   * targets: log of each output, one independent model per output;
-  * fit on `train`; `val` only chooses between models; `calib` only sets interval widths;
+  * fit on `train`; `val` only chooses between models; settings that need choosing are chosen inside `train`;
+  * interval widths come from `calib` and from designs of `train` predicted by a copy that never saw their cell counts;
   * scored on `test` (unseen cell-count groups) and `ood` (outside the training box), in physical units.
 Physics-prior models learn log(output / prior), where the prior uses design inputs only.
 """
@@ -23,10 +24,12 @@ from sklearn.exceptions import ConvergenceWarning
 from sklearn.gaussian_process import GaussianProcessRegressor
 from sklearn.gaussian_process.kernels import ConstantKernel, Matern, WhiteKernel
 from sklearn.linear_model import Ridge
+from sklearn.model_selection import GridSearchCV, GroupKFold
 from sklearn.neighbors import NearestNeighbors
 from sklearn.neural_network import MLPRegressor
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import PolynomialFeatures, StandardScaler
+from sklearn.svm import SVR
 
 from . import pinn as pinn_mod
 from .data import INTEGER, TARGETS, VARIABLES, in_box
@@ -57,6 +60,33 @@ def _xgb(seed):
                         random_state=seed, n_jobs=2)
 
 
+def _net(seed):
+    return MLPRegressor(hidden_layer_sizes=(48, 48), activation="tanh", solver="lbfgs", alpha=1e-3, max_iter=1500, random_state=seed)
+
+
+class NetEnsemble:
+    """Equal networks from different random starts. The mean is steadier than one network, and the spread between them shows
+    where they were not told the answer. The spread is not a probability: the conformal step turns it into an interval."""
+
+    def __init__(self, seed, members=5):
+        self.estimators_ = [_net(1000 * seed + k) for k in range(members)]
+
+    def fit(self, x, y):
+        for e in self.estimators_:
+            e.fit(x, y)
+        self.typical = float(np.median(self._each(x).std(0)))
+        return self
+
+    def _each(self, x):
+        return np.stack([e.predict(x) for e in self.estimators_])
+
+    def predict(self, x):
+        return self._each(x).mean(0)
+
+    def spread(self, x):
+        return np.hypot(self._each(x).std(0), self.typical)
+
+
 FACTORY = {
     "ridge": lambda s: make_pipeline(PolynomialFeatures(2, include_bias=False), StandardScaler(), Ridge(1e-2)),
     "random_forest": lambda s: RandomForestRegressor(300, random_state=s, n_jobs=2),
@@ -66,10 +96,12 @@ FACTORY = {
     "hist_gradient_boosting": lambda s: HistGradientBoostingRegressor(max_iter=400, learning_rate=0.05,
                                                                       min_samples_leaf=8, random_state=s),
     "xgboost": _xgb,
-    "mlp": lambda s: MLPRegressor(hidden_layer_sizes=(48, 48), activation="tanh", solver="lbfgs", alpha=1e-3, max_iter=1500,
-                                  random_state=s),
+    "mlp": _net, "mlp_ensemble": NetEnsemble,
+    "svr": lambda s: SVR(epsilon=0.01, C=10.0, gamma=0.1),
     "gp": _gp, "plate_gp": _gp, "pinn_gp": _gp,
 }
+# Settings chosen by cross-validation over whole cell-count groups inside the training part
+GRIDS = {"svr": {"C": [1, 10, 100, 1000], "gamma": [0.01, 0.03, 0.1, 0.3]}}
 SPECS = {m.id: m for m in (
     ModelSpec("ridge", "Quadratic ridge", "linear", "Ridge on quadratic log-features; exact for pure power laws"),
     ModelSpec("random_forest", "Random forest", "trees", "300 bagged trees"),
@@ -77,7 +109,9 @@ SPECS = {m.id: m for m in (
     ModelSpec("gradient_boosting", "Gradient boosting", "trees", "500 depth-3 trees"),
     ModelSpec("hist_gradient_boosting", "Histogram boosting", "trees", "400 iterations"),
     ModelSpec("xgboost", "XGBoost", "trees", "500 depth-3 trees (optional dependency)"),
+    ModelSpec("svr", "Support vectors", "kernel", "Radial kernel; C and width chosen by grouped cross-validation inside the training part"),
     ModelSpec("mlp", "Neural network", "neural", "2 x 48 tanh, L-BFGS"),
+    ModelSpec("mlp_ensemble", "Network ensemble", "neural", "Mean of 5 neural networks with different random starts"),
     ModelSpec("gp", "Gaussian process", "kernel", "Matern 5/2 with one length scale per input"),
     ModelSpec("plate", "Plate theory", "physics", "Closed-form homogenized plate; nothing is fitted",
               "plate", False),
@@ -115,6 +149,23 @@ def metrics(y, p) -> dict:
             "bias": float((e / y).mean()), "n": len(y)}
 
 
+def cell_groups(df):
+    """Designs with the same cell counts are close relatives: they stay together in every division of the data."""
+    return df.nx.astype(int).to_numpy() * 1000 + df.ny.astype(int).to_numpy()
+
+
+def weighted_quantile(scores, groups, level):
+    """Conformal quantile for data that comes in groups. Every group counts the same, whatever its size, and one more group
+    is reserved for the design that is asked about (hierarchical conformal prediction, Lee, Barber and Willett 2023,
+    arXiv:2306.06342). With one design per group this is the ordinary split-conformal quantile. Infinite if there are too
+    few groups for the level."""
+    names, inv, size = np.unique(groups, return_inverse=True, return_counts=True)
+    order = np.argsort(scores)
+    total = np.cumsum((1 / size[inv] / (len(names) + 1))[order])
+    k = np.searchsorted(total, level - 1e-9)
+    return float(np.asarray(scores)[order][k]) if k < len(order) else np.inf
+
+
 class OutputModel:
     """One output of one model, with its preprocessing, prior and conformal calibration."""
 
@@ -122,7 +173,8 @@ class OutputModel:
         self.model_id, self.target, self.seed = model_id, target, seed
         self.spec = SPECS[model_id]
         self.estimator = None
-        self.scores = None  # sorted calibration scores
+        self.scores = None  # calibration scores, sorted if `groups` is None
+        self.groups = None  # cell-count group of every score
 
     def _prior(self, df):
         if self.spec.prior is None:
@@ -133,8 +185,9 @@ class OutputModel:
     def _x(self, df):
         return self.scaler.transform(np.log(df[VARIABLES].to_numpy(float)))
 
-    def fit(self, df, kernel=None):
-        """`kernel`: log kernel parameters from an earlier fit; the Gaussian process then skips its search."""
+    def fit(self, df, kernel=None, settings=None):
+        """`kernel`: log kernel parameters from an earlier fit; the Gaussian process then skips its search.
+        `settings`: values chosen in an earlier fit; the choice is then not repeated."""
         if self.spec.learned:
             self.scaler = StandardScaler().fit(np.log(df[VARIABLES].to_numpy(float)))
             r = np.log(df[self.target].to_numpy(float)) - self._prior(df)
@@ -142,9 +195,17 @@ class OutputModel:
             self.estimator = FACTORY[self.model_id](self.seed)
             if kernel is not None:
                 self.estimator.set_params(kernel=self.estimator.kernel.clone_with_theta(np.array(kernel, float)), optimizer=None)
+            x, z, self.settings = self._x(df), (r - self.mu) / self.sd, settings
+            if self.model_id in GRIDS and settings is None:
+                g = cell_groups(df)
+                n = min(4, len(np.unique(g)))
+                self.settings = {} if n < 2 else GridSearchCV(
+                    self.estimator, GRIDS[self.model_id], cv=GroupKFold(n), scoring="neg_mean_squared_error").fit(x, z, groups=g).best_params_
+            if self.settings:
+                self.estimator.set_params(**self.settings)
             with warnings.catch_warnings(record=True) as w:
                 warnings.simplefilter("always", ConvergenceWarning)
-                self.estimator.fit(self._x(df), (r - self.mu) / self.sd)
+                self.estimator.fit(x, z)
             self.notes = sorted({str(x.message).split("\n")[0][:160] for x in w})
         else:
             self.notes = []
@@ -161,6 +222,8 @@ class OutputModel:
         elif isinstance(e, (RandomForestRegressor, ExtraTreesRegressor)):
             t = np.stack([k.predict(x) for k in e.estimators_])
             m, s = t.mean(0), t.std(0)
+        elif isinstance(e, NetEnsemble):
+            m, s = e.predict(x), e.spread(x)
         else:
             m, s = np.asarray(e.predict(x), float), np.full(len(df), 1.0)
         return p + self.mu + self.sd * m, np.maximum(self.sd * s, 1e-9)
@@ -168,13 +231,35 @@ class OutputModel:
     def predict(self, df):
         return np.exp(self.raw(df)[0])
 
-    def calibrate(self, df):
+    def _scores(self, df):
         m, s = self.raw(df)
-        self.scores = np.sort(np.abs(np.log(df[self.target].to_numpy(float)) - m) / s)
+        return np.abs(np.log(df[self.target].to_numpy(float)) - m) / s
+
+    def calibrate(self, df):
+        """Split-conformal scores that treat every design as independent."""
+        self.scores, self.groups = np.sort(self._scores(df)), None
+        return self
+
+    def calibrate_groups(self, df, train, folds=8, seed=0):
+        """Scores for designs whose cell counts were not seen: those of `df`, and those of `train` from copies of this model
+        fitted without the cell counts they are asked about. The copies have fewer designs, so the widths lean to the safe side."""
+        scores, groups = [self._scores(df)], [cell_groups(df)]
+        g = cell_groups(train)
+        names = np.random.default_rng(seed).permutation(np.unique(g))
+        for part in np.array_split(names, min(folds, len(names))) if len(names) > 1 else []:
+            out, m = np.isin(g, part), self
+            if self.spec.learned:
+                theta = self.estimator.kernel_.theta if isinstance(self.estimator, GaussianProcessRegressor) else None
+                m = OutputModel(self.model_id, self.target, self.seed).fit(train[~out], theta, self.settings)
+            scores.append(m._scores(train[out]))
+            groups.append(g[out])
+        self.scores, self.groups = np.concatenate(scores), np.concatenate(groups)
         return self
 
     def half_width(self, level):
-        """Split-conformal multiplier: finite-sample quantile of the calibration scores."""
+        """Conformal multiplier: finite-sample quantile of the calibration scores."""
+        if getattr(self, "groups", None) is not None:  # models stored by earlier versions have no groups
+            return weighted_quantile(self.scores, self.groups, level)
         k = int(np.ceil((len(self.scores) + 1) * level))
         return np.inf if k > len(self.scores) else self.scores[k - 1]
 

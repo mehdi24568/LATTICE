@@ -170,7 +170,7 @@ def applicability(model, series, calibration, evidence, no_model_reason=None) ->
 
 SURROGATES = ("The Gaussian process, tree, neural and PINN surrogates were trained on frame solutions of panels under uniform pressure. "
               "This specimen is another structure with other inputs, so none of them can predict it. "
-              "Their scores on the Surrogates page measure agreement with the frame model, not with experiments.")
+              "Their scores in Model Studio measure agreement with the frame model, not with experiments.")
 
 PANEL_SURROGATES = ("This comparison uses the frame model directly. Surrogates trained on this kind of panel add their own error to it. That error is "
                     "measured on the Reliability page, against the frame model and not against experiments.")

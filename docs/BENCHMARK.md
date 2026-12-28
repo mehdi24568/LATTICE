@@ -78,12 +78,15 @@ justification.** It would need a problem without an exact solution, such as clam
 ## 2. Measured stiffness of printed specimens
 
 Reference: 84 tested specimens in 24 groups, published by Juan Sebastian Leon, Universidad Industrial de Santander
-([Mendeley Data nvzrft8c7d](https://doi.org/10.17632/nvzrft8c7d.1), CC BY 4.0). The task is to predict the stiffness of a density that
-was not tested. Each group is left out in turn with **all** its replicates.
+([Mendeley Data nvzrft8c7d](https://doi.org/10.17632/nvzrft8c7d.1), CC BY 4.0). The task is to predict the stiffness at a nominal infill
+that was not tested. Each group is left out in turn with **all** its replicates.
+
+**Correction.** Earlier versions called the infill a density. It is a printer setting, not a relative density: 11 of the 24 designs are
+stiffer than a section of that density could be ([audit](ENGINEERING_INTELLIGENCE_AUDIT.md#problems-in-data-set-b)). The numbers are unchanged.
 
 Specimens of the same design scatter by 6.8%, so no model can be expected to do better than that on a single specimen.
 
-| Model | Mean error | 95% interval | Between tested densities | Beyond them |
+| Model | Mean error | 95% interval | Between tested infills | Beyond them |
 |---|---|---|---|---|
 | Gaussian process | 19.3% | 11.4 to 28.5% | 11.5% | 23.1% |
 | Ridge | 21.7% | 14.8 to 29.7% | 12.4% | 26.4% |
@@ -96,7 +99,7 @@ Specimens of the same design scatter by 6.8%, so no model can be expected to do 
 
 - **No clear winner.** The intervals overlap widely. Only ridge is separated from the shared power law in a paired comparison,
   and with eight models compared, one such result is weak evidence.
-- **Between tested densities**, the simplest models are as good as the learned ones.
+- **Between tested infills**, the simplest models are as good as the learned ones.
 - **Beyond them**, every model is poor. A mean error of 23% is not usable for design.
 - Errors here are a hundred times larger than in section 1. That is the difference between learning a solver and predicting a
   measurement.

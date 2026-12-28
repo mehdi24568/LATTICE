@@ -17,7 +17,8 @@ from pathlib import Path
 
 log = logging.getLogger("lattice")
 KINDS = ("project", "material", "simulation", "dataset", "model", "pinn", "curve", "optimization",
-         "robustness", "report", "verification", "experiment", "validation", "revision")
+         "robustness", "report", "verification", "experiment", "validation", "revision",
+         "network", "plan", "decision")
 
 
 def default_home() -> Path:

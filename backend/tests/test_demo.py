@@ -106,6 +106,22 @@ def test_second_visit_keeps_changes_and_does_not_rebuild_models(client):
     assert s["fitted"] and len(client.get(f"{W}/jobs").json()) == n and client.get(f"{W}/records/{sim}").status_code == 200
 
 
+def test_records_of_earlier_versions_work_with_the_newer_pages(client):
+    """The shipped study was stored before model cards, plans and guards existed. Projects of users from that time look the same."""
+    ready(client)
+    ds = f"{W}/datasets/{IDS['dataset']}"
+    r = client.get(f"{ds}/cards").json()
+    assert len(r["cards"]) >= 12 and {c["state"] for c in r["cards"]} == {"Numerically evaluated"} and {c["data"]["class"] for c in r["cards"]} == {"NUMERICAL"}
+    x = client.post(f"{ds}/compare", json={"design": {k: STUDY["problem"]["design"]["geometry"][k] for k in VARIABLES}}).json()
+    assert x["models"] and x["domain"]["status"] in ("inside", "sparse")
+    plan = finish(client, client.post(f"{ds}/plan", json={"count": 2, "outputs": ["compliance"]}).json()["id"])
+    assert len(client.get(f"{W}/records/{plan['id']}").json()["body"]["items"]) == 2
+    assert client.get(f"{W}/credibility").status_code == 200
+    best = next(c for c in body(IDS["optimization"])["candidates"] if c["feasible"])
+    d = client.post(f"{W}/decisions/{IDS['optimization']}", json={"verdict": "approved", "accepted": [best["id"]]})
+    assert d.status_code == 200 and d.json()["decision"]["summary"]["accepted"] == [best["id"]]
+
+
 def test_demo_needs_the_token(client):
     for u in ("/api/demo", f"{W}/records"):
         assert client.get(u, headers={"x-lattice-token": "no"}).status_code == 401

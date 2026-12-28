@@ -28,7 +28,7 @@ CC BY 4.0.
 | Material and process | PLA and TPU, filament printing | Printed polymer infill patterns | Foam-filled printed cells |
 | Orientation | Three directions for solid bars; not stated for lattices | Not stated | |
 | Architecture | Cubic, BCC and auxetic, with and without skins | Grid, triangle, hexagon, rectangle | Closed shapes with foam |
-| Relative density | 0.135 to 0.284 | 0.2 to 0.75, by name | |
+| Relative density | 0.135 to 0.284 | Not reported. Nominal infill 0.2 to 0.75, a printer setting | |
 | Dimensions | Complete | Cell size and wall width not stated | |
 | Tests | Bending and compression | Compression and tension | Crushing |
 | Supports | Rollers, span 64 mm; one sheet says 100.79 mm | Not stated | |
@@ -55,7 +55,7 @@ CC BY 4.0.
 | A, auxetic beams | 3 | LATTICE has no model for the cell |
 | A, compression | 3 | Displacement appears to include the machine's own flexibility, which hides the stiffness of the specimen |
 | A, TPU | 4 | Rubber-like, large strain |
-| B | 3 | Geometry is not described, so no physical model can be built. Used for the [density benchmark](BENCHMARK.md#2-measured-stiffness-of-printed-specimens). |
+| B | 3 | Geometry is not described, so no physical model can be built. Used for the [infill benchmark](BENCHMARK.md#2-measured-stiffness-of-printed-specimens). |
 | C | 4 | Foam-filled crushing. Raw curves are in a proprietary format. |
 
 One more record was found but not examined: [8crtg79jt7](https://doi.org/10.17632/8crtg79jt7.1) (Fuyuan Liu, Xi'an

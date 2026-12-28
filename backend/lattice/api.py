@@ -177,9 +177,43 @@ class ExperimentIn(Body):
 class ReportIn(Body):
     title: str = Field(min_length=1, max_length=160)
     project: str | None = None
-    records: dict[Literal["project", "simulation", "dataset", "pinn", "optimization", "robustness", "verification", "validation"], str]
+    records: dict[Literal["project", "simulation", "dataset", "pinn", "optimization", "robustness", "verification", "validation", "plan"], str]
     model: str | None = None
     candidates: list[str] = Field([], max_length=3)
+
+
+class CompareIn(Body):
+    design: dict[str, float]
+
+
+class SimPlanIn(Body):
+    count: int = Field(10, ge=1, le=100)
+    strategy: Literal["information", "uncertainty", "coverage", "random"] = "information"
+    outputs: list[str] = Field(["deflection", "strength_index"], min_length=1, max_length=6)
+    min_strut: float | None = Field(None, gt=0)
+    project: str | None = None
+
+
+class TestPlanIn(Body):
+    goal: Literal["modulus", "strut_size", "joint_stiffness", "all"] = "joint_stiffness"
+    count: int = Field(3, ge=1, le=10)
+    replicates: int = Field(5, ge=2, le=30)
+    beliefs: dict[Literal["modulus", "strut_size", "joint_stiffness", "scatter", "model"], float] = {}
+    limits: dict[Literal["min_strut", "max_length", "max_depth"], float] = {}
+    costs: dict[str, float] | None = None
+    nu: float = 0.35
+    project: str | None = None
+
+
+class DecisionIn(Body):
+    verdict: Literal["approved", "rejected"]
+    accepted: list[str] = Field([], max_length=200)
+    note: str = Field("", max_length=2000)
+    project: str | None = None
+
+
+class PreferencesIn(Body):
+    theme: Literal["system", "light", "dark"] = "system"
 
 
 class ExplainIn(Body):
@@ -326,6 +360,52 @@ def routes(svc) -> APIRouter:
     @get("/datasets/{rid}/models")
     def dataset_models(rid: str):
         return ok({"models": svc.models_for(rid), "selection": svc.selection(rid)})
+
+    @get("/datasets/{rid}/cards")
+    def dataset_cards(rid: str):
+        return ok(svc.cards(rid))
+
+    @get("/credibility")
+    def credibility():
+        return ok(svc.credibility())
+
+    @post("/datasets/{rid}/compare")
+    def compare(rid: str, b: CompareIn):
+        if set(b.design) != {"length", "width", "nx", "ny", "strut_width", "depth"}:
+            raise ValueError("a design needs length, width, nx, ny, strut_width and depth")
+        return ok(svc.compare(rid, b.design))
+
+    @post("/datasets/{rid}/consistency")
+    def consistency(rid: str):
+        svc.store.get(rid, "dataset")
+        return job("consistency", "Check models against physical rules", lambda p, c: {"dataset": rid, **svc.consistency(rid, progress=p, cancelled=c)})
+
+    @post("/datasets/{rid}/plan")
+    def plan_simulations(rid: str, b: SimPlanIn):
+        svc.store.get(rid, "dataset")
+        return job("plan", "Propose simulations", lambda p, c: svc.plan_simulations(rid, **b.model_dump(), progress=p, cancelled=c), b.project)
+
+    @post("/experiments/{rid}/plan")
+    def plan_tests(rid: str, b: TestPlanIn):
+        svc.store.get(rid, "experiment")
+        return job("plan", "Propose tests", lambda p, c: svc.plan_tests(rid, **b.model_dump(), progress=p, cancelled=c), b.project)
+
+    @get("/decisions/{subject}")
+    def decisions(subject: str):
+        return ok(svc.decisions(subject))
+
+    @post("/decisions/{subject}")
+    def decide(subject: str, b: DecisionIn):
+        """Approved simulations start at once. Approved tests and designs are only recorded."""
+        d = svc.decide(subject, b.verdict, b.accepted, b.note, b.project)
+        s = svc.store.get(subject)
+        run = b.verdict == "approved" and s["kind"] == "plan" and s["summary"]["type"] == "simulation"
+        j = svc.jobs.submit("dataset", f"Solve {len(b.accepted)} approved designs", lambda p, c: svc.extend_dataset(subject, b.accepted, b.project, p, c), b.project) if run else None
+        return ok({"decision": d, "job": j})
+
+    @get("/plans/{rid}/sheet.csv")
+    def sheet(rid: str):
+        return PlainTextResponse(svc.test_sheet(rid), media_type="text/csv")
 
     @post("/pinn")
     def train_pinn(b: PinnIn):
@@ -484,6 +564,20 @@ def create_app(home=None, token: str | None = None, ui: Path | None = None) -> F
     @app.get("/api/health")
     def health():
         return {"status": "ok"}
+
+    prefs = svc.store.home / "preferences.json"  # kept here because the address of the interface changes with every start
+
+    @app.get("/api/preferences")
+    def preferences():
+        try:
+            return PreferencesIn(**json.loads(prefs.read_text("utf-8"))).model_dump()
+        except (OSError, ValueError):
+            return PreferencesIn().model_dump()
+
+    @app.put("/api/preferences")
+    def set_preferences(b: PreferencesIn):
+        prefs.write_text(b.model_dump_json(), "utf-8")
+        return b.model_dump()
 
     @app.get("/api/demo")
     def demo_state():

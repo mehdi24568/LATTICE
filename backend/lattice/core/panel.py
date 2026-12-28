@@ -8,7 +8,7 @@ import numpy as np
 
 from .. import SOLVER_VERSION
 from .frame import Frame
-from .geometry import PanelGeometry
+from .geometry import PanelGeometry, connected_components
 from .materials import Material
 from .plate import homogenize
 
@@ -55,10 +55,10 @@ def _supports(g, X, support):
     return np.unique(np.r_[edge * 6 + 2, rx * 6 + 3, ry * 6 + 4, 6 * o, 6 * o + 1, 6 * c + 1]), left, right
 
 
-def pressure_line_load(g, frame, edge, pressure):
+def pressure_line_load(g, lengths, edge, pressure):
     """Pressure as a strut line load; edge struts border one cell, so they carry half weight."""
     w = np.where(edge, 0.5, 1.0)
-    return -pressure * g.length * g.width * w / (w @ frame.L)
+    return -pressure * g.length * g.width * w / (w @ lengths)
 
 
 def _edge_compression(g, mesh_joint, X, left, right):
@@ -109,23 +109,54 @@ def section_stress(material: Material, b, h, f):
     return {k: v.reshape(-1, 2).max(1) for k, v in out.items()}
 
 
+def check_removed(g: PanelGeometry, removed) -> np.ndarray:
+    """Which struts of `g.mesh(1)` are kept. Edge struts carry the supports, so only inner struts can be missing."""
+    X, el, edge = g.mesh(1)
+    ids = np.unique(np.asarray(list(removed), int))
+    if len(ids) and not (0 <= ids[0] and ids[-1] < len(el)):
+        raise ValueError(f"strut numbers run from 0 to {len(el) - 1}")
+    if edge[ids].any():
+        raise ValueError("struts of the supported edge frame cannot be removed")
+    keep = np.ones(len(el), bool)
+    keep[ids] = False
+    used, new = np.unique(el[keep], return_inverse=True)
+    if connected_components(len(used), new.reshape(-1, 2)) != 1:
+        raise ValueError("removing these struts leaves loose parts")
+    return keep
+
+
 def analyze(g: PanelGeometry, material: Material, load: LoadCase = LoadCase(), *, subdivisions=2,
-            modes=1, buckling=True, fields=False) -> dict:
+            modes=1, buckling=True, fields=False, removed=()) -> dict:
+    """`removed`: numbers of missing struts in `g.mesh(1)`. The pressure that each one carried goes to its two end joints."""
     t0 = time.perf_counter()
     X, el, edge = g.mesh(subdivisions)
+    size = np.linalg.norm(X[el[:, 1]] - X[el[:, 0]], axis=1)
+    line = pressure_line_load(g, size, edge, load.pressure)
+    kept, orphans, passed = 1.0, np.zeros(0, int), np.zeros(6 * len(X))
+    if len(removed):
+        keep = np.repeat(check_removed(g, removed), subdivisions)  # mesh(n) splits every strut of mesh(1) into n in order
+        gone = np.where(~keep)[0].reshape(-1, subdivisions)
+        for end in (el[gone[:, 0], 0], el[gone[:, -1], 1]):
+            np.add.at(passed, end * 6 + 2, 0.5 * (line * size)[gone].sum(1))
+        kept = float(size[keep].sum() / size.sum())
+        el, edge, line = el[keep], edge[keep], line[keep]
+        lost = np.setdiff1d(np.arange(len(X)), el)  # nodes without a strut take no part in the solution
+        orphans = (lost[:, None] * 6 + np.arange(6)).ravel()
     joints = np.zeros(len(X), bool)
     joints[np.unique(g.mesh(1)[1])] = True if subdivisions == 1 else False
     if subdivisions > 1:
         J = {tuple(np.round(p, 9)) for p in g.mesh(1)[0]}
         joints = np.array([tuple(np.round(p, 9)) in J for p in X])
     solid_area = g.footprint().area
-    mass = material.density * g.depth * solid_area
+    mass = material.density * g.depth * solid_area * kept
     L = np.linalg.norm(X[el[:, 1]] - X[el[:, 0]], axis=1)
-    mass_factor = solid_area / (L.sum() * g.strut_width)  # joints are counted once, as in the solid
+    mass_factor = solid_area * kept / (L.sum() * g.strut_width)  # joints are counted once, as in the solid
     r = material.rigidity(g.strut_width, g.depth, mass_factor)
     frame = Frame(X, el, r)
     fixed, left, right = _supports(g, X, load.support)
-    F, fe = frame.line_load_z(pressure_line_load(g, frame, edge, load.pressure))
+    fixed = np.union1d(fixed, orphans)
+    F, fe = frame.line_load_z(line)
+    F = F + passed
     # A flat, symmetric panel decouples: (uz, rx, ry) bends, (ux, uy, rz) stretches in plane.
     k = np.arange(frame.n) % 6
     bend = np.union1d(fixed, np.where((k < 2) | (k == 5))[0])

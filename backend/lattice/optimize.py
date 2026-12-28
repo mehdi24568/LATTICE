@@ -2,6 +2,10 @@
 
 NSGA-II follows Deb et al. (2002): constrained domination, fast non-dominated sorting, crowding
 distance, simulated binary crossover and polynomial mutation. Integers are rounded on evaluation.
+
+A surrogate may not choose where it knows little. The ranges of the training data bound the search, and with `stay_inside` a design
+whose neighbours are farther away than usual counts as a violation. Every reported candidate carries its distance, the interval
+that was predicted for it, and whether the frame result fell inside.
 """
 from __future__ import annotations
 
@@ -128,8 +132,13 @@ class OptimizeConfig:
     verify: int = 24
     baseline_samples: int = 60
     bounds: dict = field(default_factory=dict)
+    targets: dict = field(default_factory=dict)  # {output: wanted value}; that objective becomes the relative distance to it
+    stay_inside: bool = True  # keep to regions with training designs nearby
 
     def __post_init__(self):
+        for k, v in self.targets.items():
+            if k not in self.objectives or not (np.isfinite(v) and v > 0):
+                raise ValueError("a target needs a positive value and must be one of the two objectives")
         if len(self.objectives) != 2 or len(set(self.objectives)) != 2 or set(self.objectives) - set(OBJECTIVES):
             raise ValueError(f"choose two different objectives from {sorted(OBJECTIVES)}")
         if self.evaluator not in ("surrogate", "frame"):
@@ -158,14 +167,19 @@ def violations(cfg, out):
             for k, s, v, _ in constraint_table(cfg)}
 
 
+def goals(cfg, out):
+    """The two objectives as numbers to minimize: distance to a target, or the output with its sign."""
+    return [np.abs(out[o] / cfg.targets[o] - 1) if o in cfg.targets else out[o] * OBJECTIVES[o] for o in cfg.objectives]
+
+
 def _frame_output(topology, material, pressure, row):
     g = PanelGeometry(topology, **{k: (int(row[k]) if k in INTEGER else float(row[k])) for k in VARIABLES})
     return analyze(g, material, LoadCase(pressure))["outputs"]
 
 
 def run(cfg: OptimizeConfig, topology, material_dict, pressure, bounds, models=None, prior_net=None,
-        progress=lambda d, t, note="": None, cancelled=lambda: False) -> dict:
-    """`models`: {output: OutputModel}, required when cfg.evaluator is "surrogate"."""
+        progress=lambda d, t, note="": None, cancelled=lambda: False, domain=None) -> dict:
+    """`models`: {output: OutputModel}, required when cfg.evaluator is "surrogate". `domain`: ml.Domain of their training designs."""
     from .data import Cancelled
     from .ml import add_pinn_prior
     material = Material.from_dict(material_dict)
@@ -181,7 +195,7 @@ def run(cfg: OptimizeConfig, topology, material_dict, pressure, bounds, models=N
             raise ValueError(f"the surrogate must provide {sorted(needed - set(models or {}))}")
     lo = [bounds[k][0] - (0.499 if k in INTEGER else 0) for k in VARIABLES]
     hi = [bounds[k][1] + (0.499 if k in INTEGER else 0) for k in VARIABLES]
-    sign = np.array([OBJECTIVES[o] for o in cfg.objectives])
+    sign = np.array([1 if o in cfg.targets else OBJECTIVES[o] for o in cfg.objectives])
     evals = {"surrogate": 0, "frame": 0}
 
     def table(X):
@@ -189,6 +203,11 @@ def run(cfg: OptimizeConfig, topology, material_dict, pressure, bounds, models=N
         for k in INTEGER:
             df[k] = np.rint(df[k]).astype(int)
         return df
+
+    def predict(df):
+        if prior_net is not None:
+            df = add_pinn_prior(df, prior_net, pressure)
+        return {t: m.interval(df, 0.9) for t, m in models.items()}
 
     def evaluate(X):
         if cancelled():
@@ -207,9 +226,7 @@ def run(cfg: OptimizeConfig, topology, material_dict, pressure, bounds, models=N
             return F, cv
         good = pd.concat([df.iloc[ok].reset_index(drop=True), pd.DataFrame(extra)], axis=1)
         if cfg.evaluator == "surrogate":
-            if prior_net is not None:
-                good = add_pinn_prior(good, prior_net, pressure)
-            pr = {t: m.interval(good, 0.9) for t, m in models.items()}
+            pr = predict(good)
             mid = {t: v[0] for t, v in pr.items()}
             con = {k: (pr[k][2] if s == "max" else pr[k][1]) if cfg.conservative else mid[k]
                    for k, s, *_ in constraint_table(cfg)}
@@ -219,9 +236,11 @@ def run(cfg: OptimizeConfig, topology, material_dict, pressure, bounds, models=N
                                 for r in good[VARIABLES].to_dict("records")])
             mid = con = {t: res[t].to_numpy() for t in TARGETS}
             evals["frame"] += len(good)
-        F[ok] = np.column_stack([mid[o] for o in cfg.objectives]) * sign
+        F[ok] = np.column_stack(goals(cfg, mid))
         v = violations(cfg, con)
         cv[ok] = np.nan_to_num(np.sum(list(v.values()), 0), posinf=1e3) if v else 0.0
+        if domain is not None and cfg.stay_inside:
+            cv[ok] += np.maximum(0, domain.assess(good)[1] - 1)
         return F, cv
 
     steps = cfg.generations + cfg.verify + cfg.baseline_samples
@@ -237,10 +256,14 @@ def run(cfg: OptimizeConfig, topology, material_dict, pressure, bounds, models=N
     search_s = time.perf_counter() - t0
     feas = np.where(cv <= 0)[0]
     front = feas[nondominated_sort(F[feas]) == 0] if len(feas) else feas
-    df = table(X[front]).assign(**{f"search_{o}": F[front, j] * sign[j] for j, o in enumerate(cfg.objectives)})
-    df = df.drop_duplicates(VARIABLES).sort_values(f"search_{cfg.objectives[0]}").reset_index(drop=True)
+    df = table(X[front]).assign(order=F[front, 0]).drop_duplicates(VARIABLES).sort_values("order").reset_index(drop=True)
     if len(df) > cfg.verify:  # even spread along the front
         df = df.iloc[np.unique(np.linspace(0, len(df) - 1, cfg.verify).round().astype(int))].reset_index(drop=True)
+    guess = where = None
+    if len(df) and cfg.evaluator == "surrogate":
+        guess = predict(pd.concat([df, pd.DataFrame([plate_prior(PanelGeometry(topology, **r), material, pressure) for r in df[VARIABLES].to_dict("records")])], axis=1))
+    if len(df) and domain is not None:
+        where = domain.assess(df)
     cands, t1 = [], time.perf_counter()
     for i, r in enumerate(df.to_dict("records")):
         if cancelled():
@@ -249,10 +272,12 @@ def run(cfg: OptimizeConfig, topology, material_dict, pressure, bounds, models=N
         evals["frame"] += 1
         v = {k: float(x) for k, x in violations(cfg, out).items()}
         cands.append({"id": f"C{i:02d}", "design": {k: r[k] for k in VARIABLES}, "outputs": out,
-                      "search_values": {o: r[f"search_{o}"] for o in cfg.objectives},
+                      "search_values": {o: float(guess[o][0][i]) if guess else out[o] for o in cfg.objectives},
+                      "predicted": {t: {"value": float(p[i]), "lo": float(a[i]), "hi": float(b[i]), "held": bool(a[i] <= out[t] <= b[i])} for t, (p, a, b) in guess.items()} if guess else None,
+                      "domain": where and {"status": str(where[0][i]), "distance": float(where[1][i]), "reason": where[2][i]},
                       "violations": v, "feasible": not any(x > 0 for x in v.values()), "pareto": False})
         progress(cfg.generations + i + 1, steps, f"frame check {i + 1} of {len(df)}")
-    obj = lambda c: [c["outputs"][o] * OBJECTIVES[o] for o in cfg.objectives]
+    obj = lambda c: [float(v) for v in goals(cfg, c["outputs"])]
     ok = [c for c in cands if c["feasible"]]
     if ok:
         for c, rk in zip(ok, nondominated_sort(np.array([obj(c) for c in ok]))):
@@ -281,6 +306,9 @@ def run(cfg: OptimizeConfig, topology, material_dict, pressure, bounds, models=N
                                "definition": OUTPUTS[k][1]} for k, s, v, src in constraint_table(cfg)],
               "search_seconds": search_s, "verify_seconds": verify_s,
               "rejected_by_frame": len(cands) - len(ok), "baseline_front": base,
+              "guard": {"checked": domain is not None, "enforced": domain is not None and cfg.stay_inside,
+                        "sparse": sum(1 for c in cands if c["domain"] and c["domain"]["status"] != "inside"),
+                        "intervals_held": None if guess is None else [sum(p["held"] for c in cands for p in c["predicted"].values()), sum(len(c["predicted"]) for c in cands)]},
               "statement": "Candidates are the best found by a heuristic search of the stated bounds. "
                            "Global optimality is not established."}
     P = np.array([obj(c) for c in ok if c["pareto"]] or np.zeros((0, 2)))

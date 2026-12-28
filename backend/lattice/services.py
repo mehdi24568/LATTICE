@@ -27,6 +27,7 @@ from .core.coupons import specimen
 from .core.geometry import PanelGeometry
 from .core.materials import LIBRARY, Material
 from .core.panel import OUTPUTS, LoadCase, analyze, config_dict, mesh_study
+from .research import Research
 from .store import Jobs, NotFound, Store
 
 SAMPLE = {
@@ -40,7 +41,7 @@ SAMPLE = {
 EXAMPLE = Path(__file__).resolve().parents[2] / "examples" / "experiments" / "talca-pla-beams"
 
 
-class Services:
+class Services(Research):
     def __init__(self, home=None):
         self.store = Store(home)
         self.jobs = Jobs(self.store)
@@ -362,12 +363,14 @@ class Services:
     def optimize(self, dataset_id, config, project=None, progress=lambda *a: None, cancelled=lambda: False):
         cfg = optimize.OptimizeConfig(**{**config, "objectives": tuple(config.get("objectives", ("mass", "deflection")))})
         rec, _, dc = self.dataset(dataset_id)
-        models = sel = net = None
+        models = sel = net = domain = None
         if cfg.evaluator == "surrogate":
             models, sel, pins = self._bundle(dataset_id)
             net = self.pinn_net(next(iter(pins))) if pins else None
+            table = self.dataset(dataset_id)[1]
+            domain = ml.Domain(table[table.split == "train"], dc["bounds"])
         r = optimize.run(cfg, dc["topology"], dc["material"], dc["pressure"], dc["bounds"], models, net,
-                         progress, cancelled)
+                         progress, cancelled, domain)
         r["selection"] = sel
         front = [c for c in r["candidates"] if c["pareto"]]
         rid = self.store.put("optimization", f"{' vs '.join(cfg.objectives)}: {len(front)} Pareto candidates", {

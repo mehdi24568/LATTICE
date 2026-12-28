@@ -47,6 +47,8 @@ def collect(svc, ids: dict) -> dict:
     if "dataset" in out:
         out["models"] = svc.models_for(ids["dataset"])
         out["selection"] = svc.selection(ids["dataset"])
+        out["cards"] = svc.cards(ids["dataset"])["cards"]
+    out["decisions"] = [d for k in ("plan", "optimization") if k in out for d in svc.decisions(ids[k])]
     return out
 
 
@@ -107,6 +109,12 @@ def sections(rec, analyst=None):
             ("table", ["Output", "Model chosen on validation error", "Test coverage", "OOD coverage"],
              [[t, s["name"], *[pct(next(r for r in rec["models"] if r["id"] == s["record"])["summary"]["targets"][t]
                                    ["cov90"].get(k)) for k in ("test", "ood")]] for t, s in rec["selection"].items()])]))
+        S.append(("Credibility of the models", "Record keeping", [
+            ("p", "States follow from stored records. \"Numerically evaluated\" means tested on unseen designs that a LATTICE solver calculated. No measurement is involved."),
+            ("table", ["Model", "Version", "State", "Outputs better than plate theory", "Physics inside"],
+             [[c["contract"]["name"], f"{c['version']} of {c['versions']}", c["state"],
+               f"{sum(v['better'] for v in c['against_plate_theory'].values())} of {len(c['against_plate_theory'])}" if c["contract"]["learned"] else "is the baseline",
+               c["contract"]["physics"]] for c in rec["cards"]])]))
     if "pinn" in rec:
         p, a = rec["pinn"], rec["pinn"]["summary"]["accuracy"]
         S.append(("Physics-informed network", "ML prediction", [("p",
@@ -137,6 +145,13 @@ def sections(rec, analyst=None):
         S.append(robustness_section(rec["robustness"]))
     if "validation" in rec:
         S += validation_sections(rec["validation"])
+    if "plan" in rec:
+        S.append(plan_section(rec["plan"]))
+    if rec.get("decisions"):
+        S.append(("Decisions", "User input", [
+            ("p", "What a person decided. A decision is not a certification."),
+            ("table", ["Decision", "About", "Note", "Date"],
+             [[d["name"], d["summary"]["subject"], d["summary"]["note"] or "none", time.strftime("%Y-%m-%d %H:%M", time.localtime(d["created"]))] for d in rec["decisions"]])]))
     S.append(provenance_section(rec))
     kinds = [*VALIDITY[:2], COMPARED if "validation" in rec else VALIDITY[2]]
     S.append(("Three kinds of validity", "Assumptions", [("table", ["Question", "Status"], [list(v) for v in kinds])]))
@@ -145,6 +160,18 @@ def sections(rec, analyst=None):
             ("p", f"Written by {analyst['source']}. {analyst['summary']}"),
             *[("p", "- " + f["claim"] + " [" + ", ".join(f["evidence"]) + "]") for f in analyst["findings"]]]))
     return S
+
+
+def plan_section(rec):
+    """What was proposed next, why, and on which assumptions."""
+    b = rec["body"]
+    return ("Proposed next " + ("tests" if b["type"] == "test" else "simulations"), "Estimated uncertainty", [
+        ("p", f"{b['statement']} ({rec['id']})"),
+        ("table", ["Order", "Proposal", "Why"], [
+            [str(i + 1), q["name"] if b["type"] == "test" else f"{q['design']['nx']} x {q['design']['ny']} cells, struts "
+             f"{q['design']['strut_width'] * 1e3:.2f} x {q['design']['depth'] * 1e3:.2f} mm, panel {q['design']['length'] * 1e3:.0f} x {q['design']['width'] * 1e3:.0f} mm",
+             " ".join(filter(None, [q["why"], q.get("caution")]))] for i, q in enumerate(b["items"])]),
+        *[("p", "Assumption: " + a) for a in b["assumptions"]]])
 
 
 def robustness_section(rec):

@@ -30,6 +30,8 @@ HERE = Path(__file__).resolve().parent
 STUDY = HERE.parent / "examples" / "composite-panel"
 SPLITS, TRAINING, PUBLISHED = range(101, 121), range(1, 11), (7, 0)  # published: split seed, model seed
 SCARCE, SCARCE_MODELS = 15, ("gp", "plate_gp")
+MODELS = ("ridge", "random_forest", "extra_trees", "gradient_boosting", "hist_gradient_boosting", "xgboost", "mlp", "gp", "plate",
+          "pinn", "plate_gp", "pinn_gp")  # the published study; models added to LATTICE later are not part of it
 ERRORS = ("validation_error", "test_error", "out_of_range_error")
 COVER = ("test_coverage_90", "out_of_range_coverage_90")
 HEAD = ["set", "split_seed", "model_seed", "model", "output", "test_designs", *ERRORS, *COVER]
@@ -68,7 +70,7 @@ def run(kind, split_seed, model_seed, models=None):
         return float(((y >= lo) & (y <= hi)).mean())
 
     rows = []
-    for name in models or (SCARCE_MODELS if kind == "scarce" else ml.available_models()):
+    for name in models or (SCARCE_MODELS if kind == "scarce" else MODELS):
         for t in ("compliance",) if kind == "scarce" else ml.supported_targets(name):
             m = ml.OutputModel(name, t, model_seed)
             if kind == "scarce":
@@ -132,7 +134,7 @@ def main():
     if "--check" in sys.argv:
         return 0
     from lattice import ml
-    random = [m for m in ml.available_models() if ml.SPECS[m].learned and m != "ridge"]  # the others have no random part
+    random = [m for m in MODELS if ml.SPECS[m].learned and m != "ridge"]  # the others have no random part
     jobs = [("splits", s, s, None) for s in SPLITS] + [("training", PUBLISHED[0], s, random) for s in TRAINING] + [("scarce", s, s, None) for s in SPLITS]
     done = {}
     with ProcessPoolExecutor(max(1, min(4, (os.cpu_count() or 2) // 2))) as ex:

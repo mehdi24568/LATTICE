@@ -9,7 +9,7 @@ None of these models contains yielding, damage, contact, large displacement, lay
 from __future__ import annotations
 
 import math
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 
 import numpy as np
 
@@ -104,8 +104,11 @@ class LatticeBeam:
         return {"length": core(self.cells_length), "width": core(self.cells_width),
                 "depth": core(self.cells_depth) + 2 * self.skin}
 
-    def frame(self, nu: float):
-        """(Frame with E = 1, support nodes, load nodes)."""
+    def frame(self, nu: float, joint: float = 1.0):
+        """(Frame with E = 1, support nodes, load nodes). `joint` multiplies the stiffness of every bare strut within half a
+        strut width of its ends, the part that lies inside a real joint. 1 means joints without extra stiffness."""
+        if not joint > 0:
+            raise ValueError("the joint stiffness factor must be positive")
         p, nx, ny, nz = self.pitch, self.cells_length, self.cells_width, self.cells_depth
         xs, ys, zs = (np.arange(nx + 1) - nx / 2) * p, np.arange(ny + 1) * p, np.arange(nz + 1) * p
         key = lambda v: round(v / p, 6)
@@ -155,12 +158,63 @@ class LatticeBeam:
                         for d in np.ndindex(2, 2, 2):
                             elements.append((node(x + d[0]*p, y + d[1]*p, z + d[2]*p), c))
                             kind.append(0)
+        if joint != 1.0:
+            members.append(replace(members[0], **{k: getattr(members[0], k) * joint for k in ("EA", "EIy", "EIz", "GJ", "GAy", "GAz")}))
+            whole, sorts, elements, kind = elements, kind, [], []
+            for (a, b), m in zip(whole, sorts):
+                if m:  # skins and their struts have no free joint zone
+                    elements.append((a, b))
+                    kind.append(m)
+                    continue
+                A, B = np.array(nodes[a]), np.array(nodes[b])
+                cut = self.strut / 2 / np.linalg.norm(B - A) * (B - A)
+                nodes += [tuple(A + cut), tuple(B - cut)]
+                elements += [(a, len(nodes) - 2), (len(nodes) - 2, len(nodes) - 1), (len(nodes) - 1, b)]
+                kind += [len(members) - 1, 0, len(members) - 1]
         f = Frame(nodes, elements, Rigidity.per_element(members, kind))
+        f.members, f.kind, f.skins = members, np.array(kind), cache
         at = lambda x, z: [index[(key(x), key(y), key(z))] for y in ys]
         return f, np.array(at(-self.span/2, zs[0]) + at(self.span/2, zs[0])), np.array(at(0.0, zs[-1]))
 
-    def unit_stiffness(self, nu: float) -> float:
-        f, support, load = self.frame(nu)
+    def unit_stiffness(self, nu: float, joint: float = 1.0) -> float:
+        return self._bend(nu, joint)[0]
+
+    def sensitivities(self, nu: float) -> dict:
+        """Stiffness for E = 1, and the change of its logarithm with the strut size [1/m] and with the logarithm of the joint
+        stiffness factor. Both follow from one solution: with fixed roller positions, the share of the strain energy stored by a
+        rigidity equals the change of log(stiffness) with the logarithm of that rigidity."""
+        k, f, u = self._bend(nu, 1.0)
+        F = np.einsum("eij,ejk,ek->ei", f.ke, f.T, u[f.dof])  # end forces: N, Vy, Vz, T, My, Mz at both ends
+        r, L, bare = f.r, f.L, f.kind == 0
+
+        def energy(a):
+            """Strain energy per rigidity between the two ends (a = None), or within a distance a of them."""
+            z = L if a is None else 2 * a
+            out = {"EA": F[:, 6]**2 * z / r.EA, "GAy": F[:, 7]**2 * z / r.GAy, "GAz": F[:, 8]**2 * z / r.GAz, "GJ": F[:, 9]**2 * z / r.GJ}
+            for name, i in (("EIy", 4), ("EIz", 5)):
+                p, q = -F[:, i], F[:, i + 6]  # internal moment, linear from p to q
+                over = lambda x: p**2 * x + p * (q - p) * x**2 / L + (q - p)**2 * x**3 / (3 * L**2)
+                out[name] = (over(L) if a is None else over(a) + over(L) - over(L - a)) / getattr(r, name)
+            return {n: v / 2 for n, v in out.items()}
+        whole = energy(None)
+        total = sum(v.sum() for v in whole.values())
+        near = energy(np.minimum(self.strut / 2, L / 2))
+        h, slope = 1e-4 * self.strut, 0.0
+        width = {v: w for w, v in f.skins.items()}  # member number -> tributary skin width, which grows with the strut at an edge
+        for m in np.unique(f.kind):
+            if m == 0:
+                a, b = (Rigidity.rectangle(1.0, nu, 1.0, self.strut + s, self.strut + s) for s in (-h, h))
+            elif m in width:
+                edge = not np.isclose(width[m], self.pitch)
+                a, b = (_tee(width[m] + (s / 2 if edge else 0), self.skin, self.strut + s, nu) for s in (-h, h))
+            else:
+                continue  # bare skin under a roller
+            slope += sum(np.log(getattr(b, n) / getattr(a, n)) / (2 * h) * v[f.kind == m].sum() for n, v in whole.items())
+        return {"stiffness": k, "strut_size": float(slope / total), "joint_stiffness": float(sum(v[bare].sum() for v in near.values()) / total)}
+
+    def _bend(self, nu, joint):
+        """(stiffness, frame, displacements) with the loading roller moved by one unit."""
+        f, support, load = self.frame(nu, joint)
         a, b = support[0], support[len(support) // 2 - 1]
         held = np.r_[support * 6 + 2, a * 6, a * 6 + 1, b * 6]  # rollers, no rigid motion in plane
         free = f._free(np.r_[held, load * 6 + 2])
@@ -171,7 +225,7 @@ class LatticeBeam:
         push, back = -r[load * 6 + 2].sum(), r[support * 6 + 2].sum()
         if not np.isfinite(push) or abs(push - back) > 1e-6 * push:
             raise np.linalg.LinAlgError("the specimen model did not reach equilibrium")
-        return float(push)
+        return float(push), f, u
 
 
 @dataclass(frozen=True)
