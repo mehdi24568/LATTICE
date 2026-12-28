@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+message: If you use LATTICE in your work, please cite it as below.
+type: software
+title: "LATTICE: Physics-Informed Surrogate & Structural Optimization Studio"
+version: 0.1.0
+authors:
+  - family-names: Majd
+    given-names: Mehdi
+abstract: >-
+  A local desktop application that simulates lattice panels with a 3D frame model, trains and compares surrogate models
+  including a physics-informed neural network, measures their reliability, and performs multi-objective optimization in
+  which every candidate is solved again by the frame model.
+keywords:
+  - computational mechanics
+  - surrogate modeling
+  - physics-informed neural networks
+  - structural optimization
+  - uncertainty quantification

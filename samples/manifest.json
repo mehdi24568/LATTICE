@@ -1,0 +1,132 @@
+{
+  "id": "dat-261227-7b2cae",
+  "config": {
+    "topology": "orthogrid",
+    "material": {
+      "id": "al6061t6",
+      "name": "Aluminium EN AW-6061 T6",
+      "kind": "isotropic",
+      "density": 2700,
+      "provenance": "sourced",
+      "source": "Yield 240 MPa: EN 1999-1-1 Table 3.2b (extrusions, t <= 20 mm; read in a secondary copy). E: NIST cryogenic 6061-T6 fit evaluated at 295 K (70.3 GPa). Density: ASM/MatWeb 2.7 g/cc.",
+      "E": 70300000000.0,
+      "nu": 0.33,
+      "yield_strength": 240000000.0,
+      "layup": [],
+      "assumptions": [
+        "Poisson's ratio 0.33 is a customary value, not read in the cited sources"
+      ],
+      "ply": null,
+      "failure_criterion": "von Mises yield"
+    },
+    "pressure": 2000.0,
+    "samples": 300,
+    "ood_samples": 60,
+    "method": "lhs",
+    "seed": 7,
+    "bounds": {
+      "length": [
+        0.5,
+        0.9
+      ],
+      "width": [
+        0.4,
+        0.8
+      ],
+      "nx": [
+        4,
+        10
+      ],
+      "ny": [
+        4,
+        10
+      ],
+      "strut_width": [
+        0.003,
+        0.008
+      ],
+      "depth": [
+        0.008,
+        0.02
+      ]
+    },
+    "ood_margin": 0.25,
+    "split": {
+      "train": 0.6,
+      "val": 0.1,
+      "calib": 0.15,
+      "test": 0.15
+    }
+  },
+  "solver_version": "frame-1.0.0",
+  "units": {
+    "length": "m",
+    "width": "m",
+    "nx": "-",
+    "ny": "-",
+    "strut_width": "m",
+    "depth": "m",
+    "mass": "kg",
+    "deflection": "m",
+    "compliance": "J",
+    "strength_index": "-",
+    "frequency": "Hz",
+    "buckling_load": "N/m"
+  },
+  "variables": [
+    "length",
+    "width",
+    "nx",
+    "ny",
+    "strut_width",
+    "depth"
+  ],
+  "targets": [
+    "mass",
+    "deflection",
+    "compliance",
+    "strength_index",
+    "frequency",
+    "buckling_load"
+  ],
+  "ood_bounds": {
+    "length": [
+      0.4,
+      1.0
+    ],
+    "width": [
+      0.30000000000000004,
+      0.9
+    ],
+    "nx": [
+      2,
+      12
+    ],
+    "ny": [
+      2,
+      12
+    ],
+    "strut_width": [
+      0.00175,
+      0.00925
+    ],
+    "depth": [
+      0.005,
+      0.023
+    ]
+  },
+  "counts": {
+    "ok": 360
+  },
+  "splits": {
+    "train": 177,
+    "ood": 60,
+    "test": 49,
+    "calib": 45,
+    "val": 29
+  },
+  "version": "989875503a6a",
+  "duration_s": 33.40822250000201,
+  "workers": 4,
+  "designs_per_second": 10.775790301324122
+}

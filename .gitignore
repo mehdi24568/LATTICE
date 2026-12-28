@@ -1,0 +1,66 @@
+# Dependencies and environments
+node_modules/
+.venv/
+venv/
+env/
+
+# Build output
+ui/dist/
+dist/
+build/
+release/
+*.tsbuildinfo
+*.egg-info/
+
+# Python and test caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+
+# LATTICE results, databases and trained models (normally in %USERPROFILE%\.lattice)
+.lattice/
+/data/
+/artifacts/
+/exports/
+*.db
+*.db-shm
+*.db-wal
+*.db-journal
+*.sqlite
+*.sqlite3
+*.parquet
+*.pkl
+*.joblib
+*.pt
+*.pth
+
+# Generated datasets and geometry
+samples/*.csv
+*.stl
+*.step
+*.stp
+
+# Logs and temporary files
+*.log
+*.tmp
+*.bak
+
+# Secrets
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+credentials*.json
+secrets*
+
+# Machine-specific files
+.claude/
+.vscode/
+.idea/
+*.code-workspace
+Thumbs.db
+desktop.ini
+.DS_Store

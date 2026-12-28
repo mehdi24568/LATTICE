@@ -1,0 +1,221 @@
+"""Technical report assembled only from stored records. HTML (self-contained) and Markdown."""
+from __future__ import annotations
+
+import html
+import time
+
+from .core.panel import OUTPUTS
+from .store import NotFound
+
+VALIDITY = [
+    ("Physical validity", "Does the frame model represent the structure? Evidence: analytical benchmarks, "
+     "convergence to plate theory and a 3D solid model. Joint stress concentration, non-linearity and "
+     "manufacturing defects are outside the model."),
+    ("Surrogate fidelity", "Does the ML model reproduce the frame model? Evidence: errors on held-out designs. "
+     "High fidelity says nothing about physical validity."),
+    ("Experimental validation", "Do results agree with physical measurements? None has been performed. "
+     "No result in this report is validated by experiment."),
+]
+SCALE = {"m": (1e3, "mm"), "Pa": (1e-6, "MPa"), "N/m": (1e-3, "kN/m")}
+
+
+def fmt(name, v):
+    u = OUTPUTS[name][0]
+    k, u = SCALE.get(u, (1, u))
+    return f"{v * k:.4g}" + ("" if u == "-" else f" {u}")
+
+
+def pct(v):
+    return "n/a" if v is None else f"{100 * v:.2f}%"
+
+
+def collect(svc, ids: dict) -> dict:
+    """ids: any of project, simulation, dataset, pinn, optimization, robustness, verification."""
+    out = {}
+    for kind, rid in ids.items():
+        if rid:
+            try:
+                out[kind] = svc.store.get(rid, kind, body=True)
+            except NotFound:
+                raise ValueError(f"{kind} {rid} does not exist") from None
+    if "dataset" in out:
+        out["models"] = svc.models_for(ids["dataset"])
+        out["selection"] = svc.selection(ids["dataset"])
+    return out
+
+
+def sections(rec, analyst=None):
+    """[(title, tag, blocks)]; a block is ('p', text), ('table', header, rows) or ('svg', markup)."""
+    S = []
+    if "project" in rec:
+        p = rec["project"]
+        S.append(("Project", "User input", [("p", f"{p['name']} ({p['id']}). {p['summary']['description']}")]))
+    if "simulation" in rec:
+        s = rec["simulation"]
+        b, c = s["body"], s["body"]["config"]
+        g, m = c["geometry"], c["material"]
+        S.append(("Design", "User input", [("table", ["Item", "Value"], [
+            ["Topology", g["topology"]], ["Length x width", f"{g['length']*1e3:.0f} x {g['width']*1e3:.0f} mm"],
+            ["Cells", f"{g['nx']} x {g['ny']}"],
+            ["Strut width x depth", f"{g['strut_width']*1e3:.2f} x {g['depth']*1e3:.2f} mm"],
+            ["Material", f"{m['name']} [{m['provenance']}]"], ["Material source", m["source"]],
+            ["Material assumptions", "; ".join(m["assumptions"]) or "none"],
+            ["Load", f"{c['load']['pressure']:.0f} Pa uniform pressure"],
+            ["Support", c["load"]["support"].replace("_", " ")]])]))
+        d = b["diagnostics"]
+        S.append(("Reference calculation", "Calculated", [
+            ("p", f"Record {s['id']}, solver {d['solver']}, {d['dofs']} degrees of freedom. Relative residual "
+                  f"{d['relative_residual']:.1e}; reactions balance the load to {d['equilibrium_error']:.1e}."),
+            ("table", ["Quantity", "Value", "Calculation path"],
+             [[OUTPUTS[k][1], fmt(k, v), OUTPUTS[k][2]] for k, v in b["outputs"].items()]),
+            *[("p", "Warning: " + w) for w in b["warnings"]]]))
+    if "verification" in rec:
+        v = rec["verification"]
+        S.append(("Numerical verification", "Calculated", [
+            ("p", f"{v['summary']['passed']} of {v['summary']['total']} benchmarks within tolerance ({v['id']})."),
+            ("table", ["Case", "Computed / reference", "Error", "Tolerance", "Reference"],
+             [[c["name"], f"{c['value']:.5g} / {c['reference']:.5g}", f"{100*c['relative_error']:.3f}%",
+               f"{100*c['tolerance']:.2g}%", c["source"]] for c in v["body"]["cases"]])]))
+    if "dataset" in rec:
+        d = rec["dataset"]
+        c, n = d["summary"]["config"], d["summary"]["splits"]
+        S.append(("Dataset", "Calculated", [("p",
+            f"{d['name']} ({d['id']}, version {d['summary']['version']}): {c['topology']}, "
+            f"{c['material']['name']}, {c['pressure']:.0f} Pa, {c['method'].upper()} sampling, seed {c['seed']}. "
+            f"Splits by whole cell-count groups: " + ", ".join(f"{k} {v}" for k, v in n.items()) + ".")]))
+    if rec.get("models"):
+        ts = list(OUTPUTS)
+        for split, label in (("test", "Held-out test error (mean relative)"),
+                             ("ood", "Out-of-distribution error (mean relative)")):
+            rows = [[r["name"], *[pct(r["summary"]["targets"][t][split]["mape"])
+                                  if split in r["summary"]["targets"].get(t, {}) else "n/a" for t in ts]]
+                    for r in rec["models"]]
+            S.append((label, "ML prediction", [("table", ["Model", *ts], rows)]))
+        S.append(("Interval coverage", "Estimated uncertainty", [
+            ("p", "Share of designs inside the nominal 90% split-conformal interval. The guarantee applies to "
+                  "designs exchangeable with the calibration set, so OOD coverage is measured, not promised."),
+            ("table", ["Output", "Model chosen on validation error", "Test coverage", "OOD coverage"],
+             [[t, s["name"], *[pct(next(r for r in rec["models"] if r["id"] == s["record"])["summary"]["targets"][t]
+                                   ["cov90"].get(k)) for k in ("test", "ood")]] for t, s in rec["selection"].items()])]))
+    if "pinn" in rec:
+        p, a = rec["pinn"], rec["pinn"]["summary"]["accuracy"]
+        S.append(("Physics-informed network", "ML prediction", [("p",
+            f"{p['name']} ({p['id']}): {p['summary']['parameters']} parameters, {p['summary']['labels_used']} "
+            f"simulation labels, {p['summary']['duration_s']:.0f} s on {p['summary']['device']}. Relative L2 error "
+            f"against Navier's exact series: median {pct(a['median_rel_l2'])}, worst {pct(a['max_rel_l2'])}. "
+            f"The one-term approximation gives {pct(a['one_term_median_rel_l2'])} and "
+            f"{pct(a['one_term_max_rel_l2'])}. The PINN solves the homogenized plate, so its error against the "
+            f"frame model also contains the plate approximation.")]))
+    if "optimization" in rec:
+        o = rec["optimization"]
+        b = o["body"]
+        pf = [c for c in b["candidates"] if c["pareto"]]
+        ob = b["config"]["objectives"]
+        S.append(("Optimization", "Calculated", [
+            ("p", f"{o['id']}: NSGA-II, population {b['config']['population']}, {b['config']['generations']} "
+                  f"generations, seed {b['config']['seed']}, evaluator {b['config']['evaluator']}. Every candidate "
+                  f"below was re-solved with the frame model; {b['rejected_by_frame']} failed a constraint there "
+                  f"and are excluded. {b['statement']}"),
+            ("table", ["Constraint", "Sense", "Limit", "Source"],
+             [[c["definition"], c["sense"], fmt(c["output"], c["limit"]), c["source"]] for c in b["constraints"]]),
+            ("svg", pareto_svg(b, ob)),
+            ("table", ["Candidate", "Cells", "Strut width x depth (mm)", *[OUTPUTS[k][1] for k in OUTPUTS if k != "compliance"]],
+             [[c["id"], f"{c['design']['nx']} x {c['design']['ny']}",
+               f"{c['design']['strut_width']*1e3:.2f} x {c['design']['depth']*1e3:.2f}",
+               *[fmt(k, c["outputs"][k]) for k in OUTPUTS if k != "compliance"]] for c in pf])]))
+    if "robustness" in rec:
+        r = rec["robustness"]["body"]
+        a = r["assumptions"]
+        S.append(("Robustness", "Estimated uncertainty", [("p",
+            f"{rec['robustness']['summary']['candidate']}: {pct(r['feasible_fraction'])} of {r['samples']} frame "
+            f"solutions stayed feasible (95% interval {pct(r['feasible_ci95'][0])} to {pct(r['feasible_ci95'][1])}). "
+            f"Assumed scatter: stiffness {pct(a['stiffness_cv'])}, load {pct(a['load_cv'])}, section "
+            f"{a['tolerance_m']*1e3:.2f} mm ({a['note']}).")]))
+    S.append(("Three kinds of validity", "Assumptions", [("table", ["Question", "Status"], [list(v) for v in VALIDITY])]))
+    if analyst:
+        S.append(("Analyst commentary", "AI interpretation", [
+            ("p", f"Written by {analyst['source']}. {analyst['summary']}"),
+            *[("p", "- " + f["claim"] + " [" + ", ".join(f["evidence"]) + "]") for f in analyst["findings"]]]))
+    return S
+
+
+def pareto_svg(b, ob, W=640, H=320):
+    from .optimize import OBJECTIVES  # noqa: F401  (documents which outputs can appear)
+    k = [SCALE.get(OUTPUTS[o][0], (1, OUTPUTS[o][0])) for o in ob]
+    val = lambda x: [x["outputs"][o] * s[0] for o, s in zip(ob, k)]
+    sets = [([val(c) for c in b["baseline_front"]], "#b07a1e", "Baseline sampling"),
+            ([val(c) for c in b["candidates"] if c["pareto"]], "#12858a", "Pareto candidates")]
+    pts = [p for s, *_ in sets for p in s]
+    if not pts:
+        return ""
+    lo = [min(p[i] for p in pts) for i in (0, 1)]
+    hi = [max(p[i] for p in pts) for i in (0, 1)]
+    sp = [(h - l) or 1 for l, h in zip(lo, hi)]
+    X = lambda v: 64 + (v - lo[0]) / sp[0] * (W - 90)
+    Y = lambda v: H - 48 - (v - lo[1]) / sp[1] * (H - 90)
+    o = [f'<svg viewBox="0 0 {W} {H}" role="img" aria-label="Pareto front">',
+         f'<path d="M64 24V{H-48}H{W-20}" fill="none" stroke="#8a938f"/>']
+    for i in range(5):
+        a, c = lo[0] + sp[0]*i/4, lo[1] + sp[1]*i/4
+        o.append(f'<text x="{X(a):.0f}" y="{H-32}" text-anchor="middle">{a:.3g}</text>'
+                 f'<text x="58" y="{Y(c)+4:.0f}" text-anchor="end">{c:.3g}</text>')
+    for s, col, _ in sets:
+        o += [f'<circle cx="{X(p[0]):.1f}" cy="{Y(p[1]):.1f}" r="4.5" fill="{col}" stroke="#fff"/>' for p in s]
+    for i, (_, col, name) in enumerate(sets):
+        o.append(f'<circle cx="{W-190}" cy="{22+18*i}" r="4.5" fill="{col}"/><text x="{W-180}" y="{26+18*i}">{name}</text>')
+    o.append(f'<text x="{W/2:.0f}" y="{H-10}" text-anchor="middle">{ob[0]} ({k[0][1]})</text>'
+             f'<text x="64" y="14">{ob[1]} ({k[1][1]})</text></svg>')
+    return "".join(o)
+
+
+CSS = """body{font:15px/1.55 'Segoe UI',system-ui,sans-serif;color:#23302f;background:#fbf9f4;max-width:980px;margin:40px auto;padding:0 24px}
+h1{font-weight:600;color:#0e3b43;margin-bottom:4px}h2{font-size:19px;color:#0e3b43;margin:34px 0 8px;border-bottom:1px solid #d9d3c4;padding-bottom:6px}
+.tag{float:right;font-size:12px;font-weight:500;color:#6d5418;background:#f3ead3;border-radius:4px;padding:2px 8px}
+table{border-collapse:collapse;width:100%;font-size:13px;margin:10px 0}th,td{text-align:left;padding:5px 8px;border-bottom:1px solid #e6e1d4;vertical-align:top}
+th{color:#4d5c5a;font-weight:600}svg{width:100%;font-size:12px;fill:#4d5c5a}@media print{body{margin:0;background:#fff}h2{break-after:avoid}tr{break-inside:avoid}}"""
+
+
+def to_html(title, secs, refs):
+    e = lambda v: html.escape(str(v))
+    out = [f"<!doctype html><html lang='en'><meta charset='utf-8'><title>{e(title)}</title><style>{CSS}</style>",
+           f"<h1>{e(title)}</h1><p>LATTICE, {time.strftime('%Y-%m-%d %H:%M')}. Records: {e(refs)}</p>",
+           "<p>Research and design-exploration output. Not an engineering certification.</p>"]
+    for t, tag, blocks in secs:
+        out.append(f"<h2>{e(t)}<span class='tag'>{e(tag)}</span></h2>")
+        for b in blocks:
+            if b[0] == "p":
+                out.append(f"<p>{e(b[1])}</p>")
+            elif b[0] == "svg":
+                out.append(b[1])
+            else:
+                out.append("<table><tr>" + "".join(f"<th>{e(h)}</th>" for h in b[1]) + "</tr>" + "".join(
+                    "<tr>" + "".join(f"<td>{e(c)}</td>" for c in r) + "</tr>" for r in b[2]) + "</table>")
+    return "\n".join(out) + "</html>"
+
+
+def to_markdown(title, secs, refs):
+    c = lambda v: str(v).replace("|", "\\|").replace("\n", " ")
+    out = [f"# {title}", f"Records: {refs}", "Research and design-exploration output. Not an engineering certification."]
+    for t, tag, blocks in secs:
+        out.append(f"## {t}\n\n*{tag}*")
+        for b in blocks:
+            if b[0] == "p":
+                out.append(b[1])
+            elif b[0] == "table":
+                out.append("\n".join(["| " + " | ".join(map(c, r)) + " |" for r in
+                                      [b[1], ["---"] * len(b[1]), *b[2]]]))
+    return "\n\n".join(out) + "\n"
+
+
+def build(svc, title, ids, project=None, analyst=None):
+    rec = collect(svc, ids)
+    if not rec:
+        raise ValueError("choose at least one record to report on")
+    secs = sections(rec, analyst)
+    refs = ", ".join(f"{k} {v}" for k, v in ids.items() if v)
+    rid = svc.store.new_id("report")
+    f = svc.store.folder(rid)
+    (f / "report.html").write_text(to_html(title, secs, refs), "utf-8")
+    (f / "report.md").write_text(to_markdown(title, secs, refs), "utf-8")
+    svc.store.put("report", title, {"sections": [s[0] for s in secs], "ai": bool(analyst)}, project, ids, rid=rid)
+    return svc.store.get(rid)

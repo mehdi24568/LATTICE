@@ -1,0 +1,77 @@
+# Claims register
+
+Every quantitative or comparative claim made about LATTICE, with its evidence and its limits. A claim that is not listed
+here should not be made.
+
+**Evidence levels**
+
+| Level | Meaning |
+|---|---|
+| Tested | An automated test fails if the claim stops being true |
+| Measured | Observed in the documented sample study on one computer, reproducible with the command given |
+| Observed | Seen in a single trial |
+
+**Commands.** *Workflow* is `python -m lattice workflow`, *verify* is `python -m lattice verify`, both run as shown in the
+[README](../README.md#tests). Measured values come from dataset version `989875503a6a` with fixed seeds. Another processor
+or library version may change late digits.
+
+## Solver
+
+| ID | Claim | Level | Evidence | Limits |
+|---|---|---|---|---|
+| S1 | 26 of 26 numerical benchmarks pass | Tested | verify; `test_published_benchmarks` | Tolerances range from 1e-9 to 10%. The two direct 3D solid comparisons use 10%. |
+| S2 | All four lattices converge to plate theory within 0.13% | Tested, tolerance 0.3% | verify, group Convergence | Value extrapolated to infinitely many cells. A panel with 8 cells per side differs by 5%. |
+| S3 | The laminate stiffness matches a published example within 0.03% | Tested, tolerance 0.1% | verify, group Laminate | One layup from Kaw, *Mechanics of Composite Materials* |
+| S4 | The frame deflects 4.0 to 7.6% more than a 3D solid model | Tested, tolerance 10% | verify, group 3D solid | Orthogrids only. The solid model is also numerical, not a measurement. |
+| S5 | Clamped panels approach the classical clamped-plate deflection (ratio 0.998) | Tested | `test_clamped_edges_reach_the_classical_plate_value` | Triangular grid, extrapolated |
+| S6 | Geometry exports are read back and match the design | Tested | `test_exports_are_read_back_and_match` | Volume and overall size are compared |
+
+## Physics-informed network
+
+| ID | Claim | Level | Evidence | Limits |
+|---|---|---|---|---|
+| P1 | Relative L2 error of 0.22% median and 1.54% worst against the exact plate solution | Measured | workflow | 24 stiffness pairs, one seed |
+| P2 | Training uses no simulation results | Tested | `test_training_learns_without_labels_and_is_reproducible` | The option to add data exists and is off by default |
+| P3 | It gives no material accuracy gain over closed-form plate theory | Measured | [VALIDATION.md](VALIDATION.md#2-physics-informed-network) | For this plate problem, which has an exact solution |
+| P4 | 6.2% mean deflection error against the frame model | Measured | workflow | Caused by the plate approximation, which has the same error |
+
+## Surrogates and reliability
+
+| ID | Claim | Level | Evidence | Limits |
+|---|---|---|---|---|
+| M1 | Best deflection model: 0.65% mean error on unseen designs, 3.6% outside the range | Measured | workflow | 49 and 60 designs, one split, untuned models |
+| M2 | With 15 training designs, plate theory cuts compliance error from 8.7% to 1.0% | Measured | workflow, learning curve | Compliance only. For deflection at full data size the plain Gaussian process is better. |
+| M3 | Tree models: 15 to 23% deflection error, 54 to 68% outside the range | Measured | workflow | Untuned, 177 training designs. Not a general statement about tree models. |
+| M4 | No cell-count pair is shared between splits | Tested | `test_splits_do_not_share_cell_counts` | |
+| M5 | Test and out-of-range scores never influence model choice | Tested for training data; by design for selection | `test_models_only_see_training_data`, `ml.py` | |
+| M6 | Nominal 90% intervals of the chosen models cover 94 to 100% of unseen designs | Measured | [VALIDATION.md](VALIDATION.md#4-intervals) | 49 designs. Mass, which plate theory gives exactly, is left out. |
+| M7 | Outside the training range, coverage falls to 50% for buckling | Measured | same | 60 designs |
+
+## Optimization
+
+| ID | Claim | Level | Evidence | Limits |
+|---|---|---|---|---|
+| O1 | Every reported candidate is solved again by the frame model | Tested | `test_every_reported_design_is_checked_by_the_frame_model` | |
+| O2 | All 24 candidates of the sample study stayed feasible | Measured | workflow | Not general: in a quick run with 48 training designs, 2 of 8 were rejected |
+| O3 | The front covers 1.11 times the objective area of 60 sampled designs | Measured | workflow | Not an equal-cost comparison: the surrogate was trained on 177 simulations |
+| O4 | The search finds known fronts of two standard problems | Tested | `test_search_on_problems_with_known_fronts` | ZDT1 and Binh-Korn |
+| O5 | One candidate stayed feasible in 60 of 60 varied panels (95% interval 94 to 100%) | Measured | workflow | The scatter values are assumptions, not manufacturing data |
+
+## Application
+
+| ID | Claim | Level | Evidence | Limits |
+|---|---|---|---|---|
+| A1 | The service refuses foreign hosts, foreign origins and missing tokens | Tested | `test_only_the_local_page_with_the_token_gets_in` | Not reviewed by a security specialist |
+| A2 | The page has no Node.js access and only two actions outside the sandbox | Tested | `test_desktop_shell` | |
+| A3 | The AI analyst shows only claims whose numbers match stored values | Tested | `test_analyst_accepts_only_checkable_claims` | Numbers only. A small model was observed making up comparisons around correct numbers. |
+| A4 | The full sample study takes about six minutes | Measured | workflow, 385 s | Intel i5-1135G7, no graphics card, other programs running |
+
+## Claims LATTICE does not make
+
+- That any result agrees with a real panel
+- That a design is safe, certified or ready to manufacture
+- That an optimized design is the global optimum
+- That the uncertainty intervals hold outside the training range
+- That the model ranking applies to other problems
+- That material values are suitable for design. Some are assumed; see [METHODS.md](METHODS.md#3-materials).
+- That GPU training works
