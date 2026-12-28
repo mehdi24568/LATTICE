@@ -3,7 +3,7 @@
 The project follows [Semantic Versioning](https://semver.org/). Versions below 1.0 may change file formats and interfaces.
 The solver has its own version, currently `frame-1.0.0`, which is part of every dataset's identity.
 
-## 0.1.0 (unreleased)
+## 0.1.0 (2026-12-28)
 
 First public version, released under the Apache License 2.0.
 

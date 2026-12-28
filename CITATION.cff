@@ -3,6 +3,8 @@ message: If you use LATTICE in your work, please cite it as below.
 type: software
 title: "LATTICE: Physics-Informed Surrogate & Structural Optimization Studio"
 version: 0.1.0
+date-released: 2026-12-28
+repository-code: https://github.com/mehdi24568/lattice
 license: Apache-2.0
 authors:
   - family-names: Majd
