@@ -187,6 +187,10 @@ def test_search_keeps_away_from_empty_regions_and_reports_its_predictions(made):
         p = c["predicted"]["deflection"]
         assert p["held"] == (p["lo"] <= c["outputs"]["deflection"] <= p["hi"]) and c["domain"]["status"] == "inside"
     assert min(abs(c["outputs"]["deflection"] / 0.002 - 1) for c in r["candidates"]) < 0.05
+    again = optimize.run(cfg, "orthogrid", AL.to_dict(), 2000.0, D.DEFAULT_BOUNDS, models, domain=dom)
+    other = optimize.run(replace(cfg, seed=2), "orthogrid", AL.to_dict(), 2000.0, D.DEFAULT_BOUNDS, models, domain=dom)
+    assert again["candidates"] == r["candidates"] and again["history"] == r["history"]  # same settings, same frontier
+    assert other["candidates"] != r["candidates"]  # so the comparison above is not empty
     with pytest.raises(ValueError):
         optimize.OptimizeConfig(targets={"frequency": 50})  # a target must be an objective
 
