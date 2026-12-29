@@ -332,7 +332,7 @@ def train_model(df, model_id, seed=0, kernels=None):
         models[t] = OutputModel(model_id, t, seed).fit(part["train"], (kernels or {}).get(t))
     fit_s = time.perf_counter() - t0
     for t, m in models.items():
-        m.calibrate(part["calib"])
+        m.calibrate_groups(part["calib"], part["train"])
         rep[t] = {s: metrics(part[s][t].to_numpy(float), m.predict(part[s])) for s in part if len(part[s]) > 1}
         cov = {}
         for s in ("test", "ood"):

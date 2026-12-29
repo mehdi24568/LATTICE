@@ -119,6 +119,28 @@ row. The conclusion does not depend on it.
 | 97,155 | 59.8 N/mm | +45% |
 | 145,215 (9 minutes) | 58.4 N/mm | +41% |
 
+**What could explain it.** Each line changes one thing in the calculation. All changes are **assumed**, because the data set reports neither
+printed strut sizes nor anything about joints. Table: [joint_sensitivity.csv](../benchmarks/joint_sensitivity.csv).
+
+| Assumed change | Cubic beam | BCC beam |
+|---|---|---|
+| Struts 0.1 mm thinner than drawn | −23% | −13% |
+| Struts 0.05 mm thicker | +13% | +7% |
+| Joints ten times as flexible | −53% | −49% |
+| Perfectly rigid joints | +31% | +14% |
+| Span 1 mm longer | −3% | −1% |
+| Poisson's ratio 0.30 or 0.40 instead of 0.35 | 0.2% | 0.1% |
+| Solid model, roller contact half as wide | −0.2% | |
+| Solid model, struts 0.1 mm thinner | −25%, which leaves it 12% above the tests | |
+
+- Missing joint stiffness in the frame accounts for up to 31% of the 37 to 45% between frame and solid model. The rest is not explained.
+- The width of the roller contact and Poisson's ratio do not matter.
+- With rigid joints, the frame meets both tests if struts are 0.10 mm (cubic) and 0.14 mm (BCC) thinner than drawn. With ordinary joints it needs
+  0.01 and 0.07 mm. **Stiffness alone cannot tell these stories apart.** Measured strut sizes can, which is what the
+  [test programme](TEST_PROGRAMME.md) and the Experiment Planner ask for.
+
+The disagreement stays **unresolved**.
+
 **The BCC result needs a caveat.** Its error lies within the uncertainty only because of the assumed strut tolerance. Without that
 assumption, the error is larger than the uncertainty.
 

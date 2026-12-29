@@ -99,6 +99,9 @@ the training range (60 designs).
 
 ## 4. Intervals
 
+Measured with the calibration used at the time. The current one counts whole groups of cell counts
+([comparison](MODEL_GENERALISATION_AUDIT.md#4-intervals-for-panels)).
+
 Share of true values inside the nominal 90% interval, for the model chosen for each output:
 
 | Output | Model | Test | Outside range |

@@ -62,6 +62,9 @@ fitted, so the error on the same 60 designs cannot change.
 | Frequency | 92% | 84% | 87% | 80% |
 | Buckling load | 89% | 79% | 60% | 42% |
 
+These figures belong to the calibration used up to that study. Models trained since then count whole groups of cell counts, which removes most of the low cases but not all
+([comparison](MODEL_GENERALISATION_AUDIT.md#4-intervals-for-panels)).
+
 The method promises 90% on average for designs that resemble the calibration designs. Test panels have cell counts the
 calibration set does not contain, so the promise does not strictly apply, and single splits fall well below it.
 
@@ -108,6 +111,9 @@ Specimens of the same design scatter by 6.8%, so no model can be expected to do 
 
 Limits: one laboratory, units partly inferred, published moduli used as given, untuned models, 24 groups.
 
+**Repeated with settings chosen inside the training part**, four ways to split and honest intervals: [generalisation audit](MODEL_GENERALISATION_AUDIT.md#1-measured-specimens-experimental).
+The conclusion stays the same. It also shows what a leaky split would have claimed.
+
 The data is not part of this repository. Download it from the publisher, then:
 
 ```powershell
@@ -128,7 +134,7 @@ The simpler model is closer, for a [reason that does it no credit](EXPERIMENTAL_
 | Situation | Use |
 |---|---|
 | A few designs | The frame solver. It takes under a second. |
-| Hundreds of designs, inside the sampled range | Plate theory + Gaussian process, with finalists solved again. For buckling, compare it with the neural network on your data. |
+| Hundreds of designs, inside the sampled range | Plate theory + Gaussian process, with finalists solved again. For buckling, compare it with the network ensemble on your data. |
 | Outside the sampled range | The frame solver |
 | Stocky struts, thicker than a fifth of their spacing | A 3D solid model |
 | Printed parts | A measurement. Dimensions and bonding matter more than the choice of model. |

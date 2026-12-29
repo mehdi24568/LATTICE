@@ -90,11 +90,11 @@ def both(r):
 
 
 def small_panels(count=PANELS, seed=5):
-    """Latin hypercube over panels with few cells and slender to stocky struts (5 to 16 strut widths a cell)."""
+    """Latin hypercube over panels with few cells and slender to stocky struts (5 to 16 strut widths a cell). Cells start at 60 mm: at 50 mm some sampled panels were narrower than the 100 mm LATTICE allows, and the first attempt stopped there."""
     from scipy.stats import qmc
     u, out = qmc.LatinHypercube(6, seed=seed).random(count), []
     for a, b, c, d, e, f in u:
-        nx, ny, cell = 2 + int(3 * a), 2 + int(3 * b), 0.05 + 0.05 * c
+        nx, ny, cell = 2 + int(3 * a), 2 + int(3 * b), 0.06 + 0.04 * c
         w = cell / (5 + 11 * d)
         out.append({"length": nx * cell, "width": ny * cell * (0.85 + 0.3 * f), "nx": nx, "ny": ny, "strut_width": w, "depth": w * (1.0 + 2.0 * e)})
     return out

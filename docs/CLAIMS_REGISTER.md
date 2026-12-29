@@ -69,7 +69,7 @@ Evidence: [VALIDATION.md](VALIDATION.md#6-composite-study-of-the-guided-demo) an
 | D4 | All 24 candidates held every limit when solved by the frame model | Measured | pareto_candidates.csv | One search, one seed |
 | D5 | The front covers 1.13 times the objective area of 60 sampled designs | Measured | optimization record | Not an equal-cost comparison: the surrogate was trained on 177 simulations |
 | D6 | The lightest design holds in 47% of varied copies, two heavier ones in 100% | Measured | robustness records | 60 copies each. The scatter values are assumptions. |
-| D7 | A prediction takes about 24 ms, a frame solution about 590 ms | Measured | optimization record | One computer. Most of the 24 ms computes the exact strut area. |
+| D7 | A prediction takes about 24 ms, a frame solution about 590 ms | Measured | optimization record | One computer, other programs running. **On a quiet one the ratio is smaller**, see G14. Most of the 24 ms computes the exact strut area. |
 | D8 | The demo never changes the user's workspace, apart from *Copy to my workspace* | Tested | `test_user_workspace_is_untouched_by_starting_using_and_resetting` | |
 | D9 | The demo works without a network | Tested | `test_whole_demo_runs_without_a_network` | After setup. The test blocks every connection of the service that leaves the computer. |
 | D10 | The best model depends on the split for buckling (neural network 13, plate theory + GP 6, GP 1 of 20) and strength (GP 12, neural network 8) | Measured | repeated_splits.csv | Replaces the claim that plate theory + GP is best for buckling. The splits share the same 300 designs. |
@@ -86,7 +86,29 @@ Evidence: [EXPERIMENTAL_VALIDATION.md](EXPERIMENTAL_VALIDATION.md) and `python -
 | E2 | For six BCC beams it is 9.9% too high | Tested | same | Within the uncertainty only because of an assumed strut tolerance |
 | E3 | Specimens used for the material value are never counted as tests | Tested | `test_roles_never_overlap_and_uncertainty_is_reported` | |
 | E4 | Imported originals are kept unchanged, with checksums | Tested | `test_user_file_needs_accepted_warnings_and_stays_unchanged` | |
-| E5 | On measured stiffness of printed specimens, no learned model is clearly best | Measured | [BENCHMARK.md](BENCHMARK.md) | 24 groups from one laboratory, untuned models |
+| E5 | On measured stiffness of printed specimens, no learned model is clearly best | Measured | [BENCHMARK.md](BENCHMARK.md), measured_stiffness.csv | 24 designs from one laboratory. Holds with settings chosen inside the training part as well. |
+| E6 | Rigid joints would raise the frame stiffness of the cubic beam by 31%, which is less than its 37 to 45% distance to the solid model | Measured | joint_sensitivity.csv | Calculated with assumed changes. The cause of the disagreement with the tests stays unresolved. |
+
+## Learning and planning
+
+Evidence: [MODEL_GENERALISATION_AUDIT.md](MODEL_GENERALISATION_AUDIT.md) and the [tables](../benchmarks/README.md).
+
+| ID | Claim | Level | Evidence | Limits |
+|---|---|---|---|---|
+| G1 | On a measured design it has not seen, the best model is off by 16% (95% interval 11 to 22%). With other specimens of the design in training, the same model seems to be off by 8%. | Measured | measured_stiffness.csv | Cross-validation on data that had been inspected. 24 designs. Best of ten models. |
+| G2 | No model predicts an infill pattern it has not seen: the lowest mean error is 43% | Measured | measured_stiffness.csv | Eight combinations of pattern and series |
+| G3 | 90% intervals that count designs cover 91 to 92% of specimens of an unseen design. Intervals that count specimens cover 59 to 66%. | Measured | measured_stiffness_intervals.csv | The Gaussian process, alone and on the rule of mixtures. The honest intervals are about as wide as the prediction. |
+| G4 | With 15 training panels, plate theory cuts the deflection error of a Gaussian process from 12% to 0.73% | Measured | multi_fidelity.csv | Median of 10 splits, against the frame model |
+| G5 | A learned factor on the frame result brings the mean distance to the solid model from 7.7% to 1.2% in deflection | Measured | multi_fidelity.csv | 30 small orthogrids. The solid model is not the truth. Not part of the application. |
+| G6 | Counting cell-count groups in the calibration cuts the cases with less than 80% coverage from 8.4% to 3.3% | Measured | interval_coverage.csv | 580 cases of six models, unseen designs. The lowest case stays at 66%. |
+| G7 | Five networks together predict buckling best in 14 of 20 splits, with 3.9% median error | Measured | added_models.csv | Among six models. One lattice, one laminate. |
+| G8 | Planned simulations reach 0.82 times the strength error of random ones. Evenly spread ones do as well. | Measured | active_learning.csv | 10 splits, 20 to 70 panels. For deflection no gain is established. |
+| G9 | Smooth models moved in the physical direction for 99.5% or more of the designs, tree models for 60 to 95% | Measured | physical_rules.csv | 200 designs, aluminium orthogrid. No reaction counts as wrong. |
+| G10 | The graph network gives the same answer when a panel is moved, turned, mirrored or renumbered | Tested | `test_research.py` | Within rounding |
+| G11 | Proposals and designs need a decision by a person, stored with a note | Tested | `test_research.py` | LATTICE cannot check who decides |
+| G12 | For panels with missing struts, the graph network has the lowest error in all three splits: 2.2% in deflection against 3.2% for the best table model | Measured | geometry_network_runs.csv | Median of three splits, frame model as reference. Worst panel 22%. Not part of the application. |
+| G13 | On a lattice pattern left out of training, the graph network is no better than plate theory for deflection and compliance | Measured | geometry_network_runs.csv | Four patterns, one split each |
+| G14 | A surrogate is 6 times faster than the frame solver for one panel and 17 times in batches, preparation included | Measured | performance.csv | Plate theory + GP, one laptop. It pays off from about 310 designs. |
 
 ## Application
 
@@ -106,5 +128,7 @@ Evidence: [EXPERIMENTAL_VALIDATION.md](EXPERIMENTAL_VALIDATION.md) and `python -
 - That an optimized design is the global optimum
 - That the uncertainty intervals hold outside the training range
 - That the model ranking applies to other problems, or that one split is enough to establish it
+- That any model is validated. LATTICE has no such state.
+- That it is the first or only program to join physics and machine learning
 - That material values are suitable for design. Some are assumed; see [METHODS.md](METHODS.md#3-materials).
 - That GPU training works

@@ -132,11 +132,12 @@ identifies the dataset version and does not depend on the number of processes.
 ## 7. Model comparison
 
 Every learned model uses the logarithm of the same six inputs, standardized on training data only, and predicts the
-logarithm of each output. Hyperparameters are fixed in advance and not tuned on any split.
+logarithm of each output. Hyperparameters are fixed in advance and not tuned on any split. Support vectors are the exception, because they depend
+too much on two settings. Those are chosen by cross-validation inside the training part, with cell counts kept together.
 
 | Family | Models |
 |---|---|
-| Smooth statistical | quadratic ridge, neural network, Gaussian process |
+| Smooth statistical | quadratic ridge, support vectors, neural network, ensemble of five networks, Gaussian process |
 | Trees | random forest, extra trees, gradient, histogram and extreme gradient boosting |
 | Physics only | plate theory, PINN |
 | Hybrid | Gaussian process on log(frame / plate) and on log(frame / PINN) |
@@ -146,8 +147,10 @@ choice. The PINN supports deflection and compliance only.
 
 ## 8. Reliability
 
-- **Intervals** are split-conformal. The error on calibration designs, divided by the model's own dispersion if it has
-  one, sets the width. Dispersion alone is never called uncertainty.
+- **Intervals** are conformal. The error on designs the model has not seen, divided by the model's own dispersion if it has
+  one, sets the width. Dispersion alone is never called uncertainty. Designs with equal cell counts are close relatives, so each such group counts
+  once ([Lee, Barber and Willett, 2023](https://arxiv.org/abs/2306.06342)). The scores come from the calibration designs, and from training designs predicted by copies
+  of the model that never saw their cell counts.
 - **Coverage** is measured on test and OOD designs at five levels and shown next to each prediction.
 - **Applicability domain** has three states. *Outside*: some input lies beyond its training range. *Sparse*: inside, but
   farther from its five nearest training designs than 95% of training designs are. *Inside*: neither.
@@ -159,12 +162,16 @@ choice. The PINN supports deflection and compliance only.
 NSGA-II with constrained domination, simulated binary crossover and polynomial mutation. Panel length and width are
 fixed requirements. If they were free, the search would simply shrink the panel.
 
-1. The search evaluates surrogates. By default constraints use the unfavourable end of the 90% interval.
+1. The search evaluates surrogates. By default constraints use the unfavourable end of the 90% interval, and designs far from
+   any training design count as infeasible. An output can also be steered to a wanted value.
 2. Up to 24 designs along the front are solved with the frame model. Feasibility and the Pareto label come only from
    this solution. Rejected candidates stay visible.
 3. As a baseline, 60 Latin hypercube designs are solved with the frame model. Both fronts are compared by hypervolume.
 4. Robustness of a candidate: 60 frame solutions with normal scatter of 5% in stiffness, 10% in load and 0.1 mm in
    section size. These scatter values are illustrative assumptions, not measured data.
+
+The result states how many frame results fell inside their predicted interval. A person can approve a design that meets every constraint in the frame
+model, and the decision is stored with a note.
 
 The search is heuristic. Its results are the best designs found, not proven optima.
 

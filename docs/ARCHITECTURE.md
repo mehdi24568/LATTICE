@@ -18,6 +18,7 @@ flowchart TB
       Learn["PINN and surrogates<br/>(pinn.py, ml.py)"]
       Opt["Optimization<br/>(optimize.py)"]
       Exp["Measured data and comparison<br/>(experiments.py, validation.py)"]
+      Plan["Model cards and planning<br/>(registry.py, planner.py, research.py)"]
       Ver["Benchmarks<br/>(verification.py)"]
     end
     subgraph Exports["Export pipeline"]
@@ -45,6 +46,8 @@ flowchart TB
   Opt -- "solves every candidate again" --> Mech
   Ver --> Mech
   Exp --> Mech
+  Plan --> Learn
+  Plan --> Exp
   Svc --> DB
   Svc --> Files
   Rep --> Main

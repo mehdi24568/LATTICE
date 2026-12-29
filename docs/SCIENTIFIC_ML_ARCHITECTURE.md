@@ -66,7 +66,7 @@ limits, kind of uncertainty, evaluation against plate theory on the same designs
 | Support vectors | 100+ designs, settings chosen inside the training part | None | Present | Added |
 | Gaussian process, alone or on plate theory | 15+ designs | Variance | Present | Kept |
 | Network, and an ensemble of five | 100+ designs | Spread | Present | Ensemble added |
-| Graph network | Hundreds of panels | Spread of members | None: plain PyTorch, no extra library | Added as a study of missing struts and patterns |
+| Graph network | Hundreds of panels | Spread of members | None: plain PyTorch, no extra library | Studied, **not in the application**: best for missing struts, no gain on new patterns ([results](MODEL_GENERALISATION_AUDIT.md#5-unseen-patterns-and-missing-struts-the-graph-network-numerical)) |
 | PINN | An equation | None | Present | Kept. A formula is better for this plate. |
 | FNO, DeepONet | Thousands of fields | None of their own | More | **Not built.** Six numbers go in, and an exact series exists. |
 | Voxel or mesh networks | Millions of cells for thin struts | None of their own | More | **Not built** |

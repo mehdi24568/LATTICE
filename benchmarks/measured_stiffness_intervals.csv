@@ -1,0 +1,7 @@
+model,scores,coverage_pct,median_width_pct
+power law,design weights,91.67,259.1
+power law,specimens treated as independent,91.67,186.3
+Gaussian process,design weights,90.62,123
+Gaussian process,specimens treated as independent,58.75,36.9
+mixtures + Gaussian process,design weights,91.67,97.99
+mixtures + Gaussian process,specimens treated as independent,66.18,36.88

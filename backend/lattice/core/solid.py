@@ -106,7 +106,7 @@ def solve_orthogrid(g, material, load, per_gap=3, per_width=2, per_depth=2) -> d
     import scipy.sparse.linalg as spla
     from skfem import (Basis, BilinearForm, ElementHex2, ElementVector, FacetBasis, LinearForm,
                        MeshHex, condense)
-    from skfem.helpers import ddot, dot, eye, sym_grad, trace
+    from skfem.helpers import ddot, eye, sym_grad, trace
 
     if g.topology != "orthogrid" or material.kind != "isotropic" or load.support != "simply_supported":
         raise ValueError("the solid check covers simply supported isotropic orthogrids only")

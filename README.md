@@ -179,14 +179,16 @@ All images are captures of the running application, reduced in size.
 | Lattices | Orthogrid, diagrid, triangular grid, X-braced grid; simply supported or clamped edges |
 | Materials | Isotropic metals and symmetric, balanced laminates; classical lamination theory with Tsai-Hill failure |
 | Datasets | Latin hypercube or Sobol sampling, splits without shared cell counts, content hash, CSV and Parquet |
-| Surrogates | Twelve models compared on identical inputs and splits, including hybrids that correct plate theory |
+| Model Studio | Fourteen models on identical inputs and splits, including hybrids that correct plate theory. One panel through every model beside the physics. Model cards with version, data, limits and state. Counts of broken physical rules. |
 | Physics-informed network | One network for all simply supported panels, trained on the governing equations only |
 | Reliability | Split-conformal intervals, measured coverage, training-range warnings |
-| Optimization | NSGA-II with constraints, solver check of every candidate, sampling baseline, robustness study |
+| Optimization | NSGA-II with constraints or a wanted value, kept near the training designs, solver check of every candidate, sampling baseline, robustness study, recorded approval by a person |
+| Experiment Planner | Ranks the next specimens and the next simulations by what they would teach, with reasons and assumptions. A person approves or rejects. |
 | Comparison with tests | CSV and XLSX import with quality report and unchanged originals; separate calibration and test specimens; error, uncertainty and applicability |
+| Credibility | The state of every model is computed from stored comparisons. No state is called validated. |
 | Projects | Design revisions, lineage of every result, backup and restore |
 | Output | STL, STEP and JSON geometry, read back and checked; HTML, Markdown and PDF reports with full provenance |
-| Desktop | Electron window with a sandboxed page and a token-protected local service |
+| Desktop | Electron window with a sandboxed page and a token-protected local service, light and dark theme |
 
 **Experimental:** an optional local AI analyst, which needs Ollama. Its numbers are checked against stored results, its
 reasoning is not. GPU training exists in code and has never been run.
@@ -237,7 +239,7 @@ document has the diagram, data schema and security design.
 
 ## Tests
 
-94 automated tests cover the mechanics, data leakage, calibration, network derivatives, optimization, the import and
+111 automated tests cover the mechanics, data leakage, calibration, network derivatives, optimization, the import and
 comparison of measurements, the HTTP interface, the guided demo and the real desktop window. They take about five minutes.
 
 ```powershell
@@ -265,7 +267,7 @@ $env:PYTHONPATH = "backend"; & "$env:USERPROFILE\.lattice\venv\Scripts\python.ex
 | [ui](ui), [desktop](desktop) | interface and desktop window |
 | [examples](examples/composite-panel/README.md) | the demo study with its script, and the [published PLA tests](examples/experiments/talca-pla-beams/README.md) |
 | [benchmarks](benchmarks/README.md) | measured results as tables |
-| [docs](docs) | **Science:** [methods](docs/METHODS.md), [validation](docs/VALIDATION.md), [experiments](docs/EXPERIMENTAL_VALIDATION.md), [model benchmark](docs/BENCHMARK.md), [claims](docs/CLAIMS_REGISTER.md), [capability audit](docs/AUDIT.md)<br>**Use:** [installation](docs/INSTALL.md), [architecture](docs/ARCHITECTURE.md), [deployment and security](docs/DEPLOYMENT.md)<br>**Plans:** [roadmap](docs/ROADMAP.md), [test programme](docs/TEST_PROGRAMME.md), [research](docs/RESEARCH_PLAN.md) |
+| [docs](docs) | **Science:** [methods](docs/METHODS.md), [validation](docs/VALIDATION.md), [experiments](docs/EXPERIMENTAL_VALIDATION.md), [model benchmark](docs/BENCHMARK.md), [claims](docs/CLAIMS_REGISTER.md), [capability audit](docs/AUDIT.md)<br>**Learning:** [audit of data and models](docs/ENGINEERING_INTELLIGENCE_AUDIT.md), [architecture](docs/SCIENTIFIC_ML_ARCHITECTURE.md), [generalisation](docs/MODEL_GENERALISATION_AUDIT.md), [research log](docs/RESEARCH_LOG.md)<br>**Use:** [installation](docs/INSTALL.md), [architecture](docs/ARCHITECTURE.md), [deployment and security](docs/DEPLOYMENT.md)<br>**Plans:** [roadmap](docs/ROADMAP.md), [test programme](docs/TEST_PROGRAMME.md), [research](docs/RESEARCH_PLAN.md) |
 
 ## Roadmap
 

@@ -17,7 +17,6 @@ from pathlib import Path
 if __name__ == "__main__":
     os.environ.update(OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1")
 
-import numpy as np  # noqa: E402
 from scipy.optimize import brentq  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
@@ -29,7 +28,7 @@ FINE_SOLID = 58.4  # N/mm, the finest mesh there
 def beam(topology):
     from lattice.core.coupons import LatticeBeam
     doc = json.loads((HERE.parent / "examples" / "experiments" / "talca-pla-beams" / "experiment.json").read_text("utf-8"))
-    g = next(s["description"]["geometry"] for s in doc["series"] if s.get("model") == "lattice_beam" and s["description"]["geometry"]["topology"] == topology)
+    g = next(s["geometry"] for s in doc["series"] if s.get("model") == "lattice_beam" and s["geometry"]["topology"] == topology)
     return LatticeBeam(**g)
 
 
