@@ -23,6 +23,8 @@ The solver has its own version, currently `frame-1.0.0`, which is part of every 
 - Graph network for panels with missing struts, as a study in `benchmarks`. It is the best model there and no help on new patterns, so it is not part of the application.
 - Generalisation audit: unseen designs, patterns and ranges, intervals, physical rules, cost. Nine studies with scripts and tables.
 - **Changed:** intervals of newly trained models count whole groups of cell counts. Models trained earlier keep theirs.
+- Model Studio starts with five suggested models instead of all. Reliability warns when an interval held fewer than 80% of the unseen
+  panels, and says "training range" where it said "validated range"
 - Credibility view in the Validation Lab, dark theme, navigation in the order of the work
 
 The panel solver gives the same results as before and keeps its version, `frame-1.0.0`.

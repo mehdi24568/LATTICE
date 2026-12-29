@@ -187,7 +187,7 @@ def run(cfg: OptimizeConfig, topology, material_dict, pressure, bounds, models=N
     for k in ("length", "width"):
         v = getattr(cfg, k)
         if not bounds[k][0] <= v <= bounds[k][1]:
-            raise ValueError(f"{k} = {v} m lies outside the validated range {bounds[k]}")
+            raise ValueError(f"{k} = {v} m lies outside the training range {bounds[k]}")
         bounds[k] = (v, v)
     if cfg.evaluator == "surrogate":
         needed = set(cfg.objectives) | {k for k, *_ in constraint_table(cfg)}

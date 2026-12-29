@@ -421,7 +421,7 @@ def routes(svc) -> APIRouter:
     @post("/models")
     def train(b: TrainIn):
         svc.dataset(b.dataset)
-        return job("models", f"Train {len(b.models)} surrogates",
+        return job("models", f"Train {len(b.models)} models",
                    lambda p, c: svc.train_models(b.dataset, b.models, b.pinn, b.project, b.seed, p, c), b.project)
 
     @post("/learning-curve")

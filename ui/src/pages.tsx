@@ -217,9 +217,11 @@ export function PhysicsLab() {
 }
 
 /* ================================================================ Surrogates */
+/** Ticked at the start: the baseline, the simplest model, and the best ones of docs/MODEL_GENERALISATION_AUDIT.md. */
+const USEFUL = ["plate", "ridge", "gp", "plate_gp", "mlp_ensemble"];
 export function SurrogateLab() {
   const { meta, project, tick } = useApp(), ds = useCurrent("dataset"), pinn = useCurrent("pinn");
-  const [chosen, setChosen] = useState<string[]>(meta.models.map((m: Dict) => m.id)), [t, setT] = useState("deflection"), [open, setOpen] = useState<string | null>(null);
+  const [chosen, setChosen] = useState<string[]>(meta.models.map((m: Dict) => m.id).filter((m: string) => USEFUL.includes(m))), [t, setT] = useState("deflection"), [open, setOpen] = useState<string | null>(null);
   const [res] = useLoad<Dict>(() => (ds ? api(`/datasets/${ds.id}/models`) : null), [ds?.id, tick]);
   const list: Rec[] = res?.models ?? [], shown = list.find((m) => m.id === open) ?? list.find((m) => m.id === res?.selection[t]?.record), curve = useCurrent("curve");
   const [full] = useLoad<Rec>(() => (shown ? api(`/records/${shown.id}`) : null), [shown?.id]);
@@ -228,10 +230,11 @@ export function SurrogateLab() {
   const bar = (split: string) => have.map((m) => ({ name: m.name, value: m.summary.targets[t][split]?.mape ?? 0, color: color(m.summary.model) })).sort((x, y) => x.value - y.value);
   const T = full?.body?.targets[t], P = full?.body?.predictions[t], needP = chosen.some((c) => spec(c).prior === "pinn"), k = unitOf(t)[0];
   const pts = (split: string, f: (a: number, p: number, i: number) => [number, number]) => P ? P.actual.map((a: number, i: number) => [a, P.predicted[i], i]).filter((x: number[]) => P.split[x[2]] === split).map(([a, p, i]: number[]) => { const [x, y] = f(a, p, i); return { x, y, id: P.design_id[i], tip: <><span>Frame: {show(t, a)}</span><span>Predicted: {show(t, p)}</span></> }; }) : [];
-  const fams = [...new Map(Object.values(FAMILY)).entries()];
+  const fams = [...new Map(have.map((m) => FAMILY[spec(m.summary.model).family])).entries()];
   const err = P && pts("test", (a, p) => [a, 100 * (p / a - 1)]).map((q: Dict) => q.y as number), bins = err?.length ? histogram(err) : null;
   if (!ds) return <Panel><Empty title="Models need a dataset">Generate a dataset first. Models learn to reproduce the frame model from its solved designs.</Empty></Panel>;
   return <div className="split"><div className="side"><Panel title="Train models" note={<>On {ds.name}, <code>{ds.summary.version}</code></>}><Picker kind="dataset" label="Dataset" /><Picker kind="pinn" label="Network for PINN models" />
+    <p className="note">Suggested: the formula, the simplest model and the three that did best on unseen panels. <button className="link" onClick={() => setChosen(chosen.length === meta.models.length ? meta.models.map((m: Dict) => m.id).filter((m: string) => USEFUL.includes(m)) : meta.models.map((m: Dict) => m.id))}>{chosen.length === meta.models.length ? "Back to the suggestion" : "Tick all"}</button></p>
     <div className="checks">{meta.models.map((m: Dict) => <label key={m.id} title={m.description}><input type="checkbox" checked={chosen.includes(m.id)} onChange={(e) => setChosen(e.target.checked ? [...chosen, m.id] : chosen.filter((x) => x !== m.id))} /><span><b>{m.name}</b><small>{m.description}</small></span></label>)}</div>
     {needP && !pinn && <p className="note">Train a PINN on the Physics network page first, or clear the two PINN models.</p>}
     <Button kind="primary wide" disabled={!chosen.length || (needP && !pinn)} onClick={() => api("/models", { dataset: ds.id, models: chosen, pinn: pinn?.id, project: project?.id })}>Train {chosen.length} models</Button></Panel></div>
@@ -242,7 +245,7 @@ export function SurrogateLab() {
         {t === "mass" && <p className="note">The physics models use the exact strut-union area, so mass is known rather than predicted.</p>}</Panel>
       <Panel title={`All metrics: ${LABEL[t].toLowerCase()}`} note="Select a row to inspect that model."><Table active={have.findIndex((m) => m.id === shown?.id)} onRow={(i) => setOpen(have[i].id)} head={["Model", `MAE${unitOf(t)[1] && ` (${unitOf(t)[1]})`}`, "RMSE", "R²", "Max error", "95th pct.", "Test rel.", "OOD rel.", "Fit, all outputs", "Latency", "Size"]}
         rows={have.map((m) => { const x = m.summary.targets[t].test; return [<>{m.name}{res!.selection[t]?.record === m.id && <span className="chip sourced">chosen</span>}</>, num(x.mae * k), num(x.rmse * k), num(x.r2, 5), num(x.max_abs * k), num(x.p95_abs * k), pct(x.mape), pct(m.summary.targets[t].ood?.mape), secs(m.summary.fit_seconds), `${num(m.summary.latency_ms)} ms`, `${num(m.summary.size_bytes / 1e3)} kB`]; })} />
-        <p className="note">"Chosen" is the model with the lowest validation error for this output. Test and out-of-range scores play no part in the choice.</p></Panel>
+        <p className="note">"Chosen" is the model with the lowest validation error for this output. Test and out-of-range scores play no part in the choice. Latency is for the model alone: plate theory and the exact strut area, which a new panel needs first, take longer than that.</p></Panel>
       {P && shown && <><div className="two"><Panel title={`${shown.name}: predicted against frame`}><Scatter log identity xl={`Frame ${axis(t).toLowerCase()}`} yl={`Predicted ${axis(t).toLowerCase()}`} series={[{ name: "Test", color: C.teal, points: pts("test", (a, p) => [a * k, p * k]) }, { name: "Out of range", color: C.brass, ring: true, points: pts("ood", (a, p) => [a * k, p * k]) }]} /></Panel>
         <Panel title="Residuals"><Scatter zero xl={`Frame ${axis(t).toLowerCase()}`} yl="Relative error (%)" series={[{ name: "Test", color: C.teal, points: pts("test", (a, p) => [a * k, 100 * (p / a - 1)]) }, { name: "Out of range", color: C.brass, ring: true, points: pts("ood", (a, p) => [a * k, 100 * (p / a - 1)]) }]} /></Panel></div>
         <div className="two"><Panel title="Which inputs the learned part relies on" note="Increase in log error when one input is shuffled. A physics prior keeps its own inputs.">{T.importance ? <Bars rows={Object.entries(T.importance as Dict<number>).map(([v, x]) => ({ name: LABEL[v], value: x, color: C.teal })).sort((a, b) => b.value - a.value)} xl="Error increase" /> : <p className="note">Nothing is fitted in this model.</p>}</Panel>
@@ -265,8 +268,8 @@ export function ReliabilityLab() {
   const [sw, se, busy] = useLoad<Dict>(() => (ds && ready ? api("/sweep", { dataset: ds.id, base: q, variable: v }) : null), [ds?.id, ready, JSON.stringify(q), v, tick]);
   const [one, oe] = useLoad<Dict>(() => (ds && ready ? api("/predict", { dataset: ds.id, designs: [q] }) : null), [ds?.id, ready, JSON.stringify(q), tick]);
   if (!ds || !ready) return <Panel><Empty title="Reliability needs trained models">Generate a dataset, train surrogates, and this page shows where their predictions hold and where they fail.</Empty></Panel>;
-  const p = one?.predictions[0], pr = sw?.predictions ?? [], k = unitOf(t)[0], sel = res!.selection, word: Dict = { inside: "Inside the validated range", sparse: "Inside the range, few designs nearby", outside: "Outside the validated range" };
-  const rec: Rec[] = res!.models, cov = (o: string, s: string) => rec.find((m) => m.id === sel[o].record)!.summary.targets[o].cov90[s];
+  const p = one?.predictions[0], pr = sw?.predictions ?? [], k = unitOf(t)[0], sel = res!.selection, word: Dict = { inside: "Inside the training range", sparse: "Inside the range, few designs nearby", outside: "Outside the training range" };
+  const rec: Rec[] = res!.models, cov = (o: string, s: string) => rec.find((m) => m.id === sel[o].record)!.summary.targets[o].cov90[s], narrow = (o: string) => (cov(o, "test") ?? 1) < 0.8; // 90% was asked for
   return <div className="split"><div className="side"><Panel title="Ask for a prediction" note="Try values outside the training range to see the warning."><Picker kind="dataset" label="Dataset" />
     <div className="grid2">{meta.variables.map((x: string) => <Num key={x} label={LABEL[x]} unit={unitOf(x)[1]} scale={unitOf(x)[0]} int={x[0] === "n"} value={b[x]} min={meta.limits[x][0]} max={meta.limits[x][1]} onChange={(n) => setBase({ ...q, [x]: n })} />)}</div>
     {base && <button className="btn quiet" onClick={() => setBase(null)}>Use current design</button>}</Panel>
@@ -274,7 +277,8 @@ export function ReliabilityLab() {
     <div className="main">
       <Panel title="Prediction with 90% intervals" note={p?.interval_valid ? "Intervals are calibrated on held-out designs." : "The intervals below are not valid here: calibration only covers the training range."}>
         {oe && <p className="bad-text" role="alert">{oe}</p>}
-        {p && <Table head={["Output", "Prediction", "90% interval", "Model", "Test coverage", "OOD coverage"]} rows={OUT.filter((o) => p.outputs[o]).map((o) => [LABEL[o], show(o, p.outputs[o].value), <span className={p.interval_valid ? "" : "struck"}>{show(o, p.outputs[o].lo)} to {show(o, p.outputs[o].hi)}</span>, sel[o].name, pct(cov(o, "test"), 0), pct(cov(o, "ood"), 0)])} />}
+        {p && <Table head={["Output", "Prediction", "90% interval", "Model", "Test coverage", "OOD coverage"]} rows={OUT.filter((o) => p.outputs[o]).map((o) => [LABEL[o], show(o, p.outputs[o].value), <span className={p.interval_valid ? "" : "struck"}>{show(o, p.outputs[o].lo)} to {show(o, p.outputs[o].hi)}</span>, sel[o].name, narrow(o) ? <b className="bad-text">{pct(cov(o, "test"), 0)}</b> : pct(cov(o, "test"), 0), pct(cov(o, "ood"), 0)])} />}
+        {p && OUT.some((o) => p.outputs[o] && narrow(o)) && <p className="bad-text">Too narrow on unseen panels: {OUT.filter((o) => p.outputs[o] && narrow(o)).map((o) => `${LABEL[o].toLowerCase()} (${pct(cov(o, "test"), 0)} instead of 90%)`).join(", ")}. Solve the frame model before relying on {OUT.filter((o) => p.outputs[o] && narrow(o)).length > 1 ? "these values" : "this value"}.</p>}
         <p className="note">Coverage is the share of designs whose true value fell inside the nominal 90% interval. Outside the training range nothing guarantees it.</p></Panel>
       <Panel title="Through the edge of the training range" note="One input varies, the rest stay fixed. The frame model is solved at every point for comparison." actions={<><Select label="Input" value={v} onChange={setV} options={meta.variables.map((x: string) => [x, LABEL[x]])} /><Select label="Output" value={t} onChange={setT} options={OUT.map((o) => [o, LABEL[o]])} /></>}>
         {se && <p className="bad-text" role="alert">{se}</p>}{busy && <p className="note" role="status">Solving the frame model along the sweep.</p>}
